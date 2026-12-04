@@ -125,6 +125,15 @@ describe 'Responses through the DSL' do
         .to raise_error(ApiRecipes::UnreadableResponse)
     end
 
+    it 'does not read YAML through parse, whatever type it is given' do
+      answer("--- !ruby/object:Gem::Installer\nlogin: a\n")
+      response = ApiRecipes.svc.users.run
+      [:yaml, 'application/x-yaml', 'application/yaml', 'text/yaml', 'application/x+yaml'].each do |type|
+        expect { response.parse(type) }.to raise_error(ApiRecipes::UnreadableResponse, /has no parser/)
+      end
+      expect { response.parse('application/x-yaml+json') }.to raise_error(ApiRecipes::UnreadableResponse, /is not valid/)
+    end
+
     def unreadable(response)
       response.data
       nil
@@ -195,6 +204,20 @@ describe 'Responses through the DSL' do
       message = unreadable(ApiRecipes.svc.users.run).message
       expect(message).to include("#{'a' * 100}...")
       expect(message).not_to include('a' * 101)
+
+      answer('x', headers: { 'Content-Type' => "js\xE2\x80\xAEon".b })
+      message = unreadable(ApiRecipes.svc.users.run).message
+      expect(message).to be_ascii_only
+      expect(message).to include('"js\xE2\x80\xAEon"')
+    end
+
+    it 'shows no parameter of a content type that is not a type' do
+      [['multipart; boundary=PARAM-MARK', "'multipart'"], [['json; a=PARAM-MARK', 'yaml;PARAM-MARK'], '"json, yaml"']].each do |value, shown|
+        answer('x', headers: { 'Content-Type' => value })
+        message = unreadable(ApiRecipes.svc.users.run).message
+        expect(message).to include("the content type #{shown} has no parser")
+        expect(message).not_to include('PARAM-MARK')
+      end
     end
 
     it 'shows the content type in inspect as text a terminal does not obey, and cut' do

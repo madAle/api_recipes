@@ -1383,7 +1383,8 @@ response.body.to_s                # => "{\"login\":\"octocat\", ...}"
 
 `data` parses the body according to the `Content-Type` of the response, with
 the parser of http.rb, which reads JSON. A type that ends in `+json`, like
-`application/problem+json`, is read as JSON. An empty body gives `nil`, whatever
+`application/problem+json`, is read as JSON too, unless your application gave
+http.rb a parser for it. An empty body gives `nil`, whatever
 the status and the type: a `204 No Content` needs nothing special. A body of
 spaces and line breaks counts as empty. A JSON `null` gives `nil` too: read
 `response.body.to_s` to tell them apart.
@@ -1391,8 +1392,7 @@ spaces and line breaks counts as empty. A JSON `null` gives `nil` too: read
 When there is a body that `data` cannot read (no `Content-Type`, a type that is
 not JSON, JSON that is not valid) it raises `ApiRecipes::UnreadableResponse`.
 The error has `path` and `response`, and its message gives the status and the
-`Content-Type`, when there is one, never the body: read
-`error.response.body.to_s`.
+type, when there is one, never the body: read `error.response.body.to_s`.
 `fill`, and a `verify_with` method that reads `data`, raise it as well. If a
 server sends JSON with the wrong `Content-Type`, set
 `mime_type: application/json` on the endpoint or on the API.
@@ -1402,8 +1402,9 @@ read with `readpartial` or because reading it failed: then `body.to_s` raises
 `HTTP::StateError` too.
 
 `response.parse` reads the body as `data` does: `nil` for an empty body, the
-same error for one it cannot read. It takes a type, for one response that is
-to be read with another one, and it reads the body again at every call:
+same error for one it cannot read. It takes a type, a String or a Symbol, for
+one response that is to be read with another one, and it reads the body again
+at every call:
 
 ```ruby
 response.parse                      # as data, read again
@@ -2090,7 +2091,7 @@ Every protection has an example in [`spec/security`](spec/security); its
 | `default_headers` | none | headers sent with every request; a value can contain `{variables}` |
 | `default_params` | none | query parameters sent with every request; a value is text, a number or a boolean, and can contain `{variables}` |
 | `on_bad_code` | `raise` | `raise` or `ignore` when the response is not a success |
-| `mime_type` | from the response | content type used by `response.data` |
+| `mime_type` | from the response | content type used by `response.data` and `response.parse` |
 | `verify_with` | none | method that decides whether a response is a success |
 | `auth` | none | where the credential goes: `type` (`none`, `bearer`, `basic`, `header`, `query`) and `name` (for `header` and `query`) |
 | `variables` | none | the variables of the API, each with an optional `default` and `description` |
@@ -2106,7 +2107,7 @@ Every protection has an example in [`spec/security`](spec/security); its
 | `ok_code` | any 2xx | the status, or the list of statuses, accepted as a success |
 | `timeout` | looked for up the tree | seconds allowed for the whole request |
 | `on_bad_code` | looked for up the tree | `raise` or `ignore` |
-| `mime_type` | looked for up the tree | content type used by `response.data` |
+| `mime_type` | looked for up the tree | content type used by `response.data` and `response.parse` |
 | `verify_with` | looked for up the tree | method that decides whether a response is a success |
 | `default_headers` | none | headers of this endpoint; a request finds them here when it looks up the tree, before those of the API |
 | `default_params` | none | query parameters of this endpoint; a request finds them here when it looks up the tree, before those of the API |

@@ -19,11 +19,11 @@ module ApiRecipes
     attr_reader :original_response
 
     # Public instance methods of HTTP::Response (http.rb 6) except request and
-    # deconstruct_keys, which would show the request, and uri, inspect and
-    # parse, which are defined here.
+    # deconstruct_keys, which would show the request, and uri, inspect, parse
+    # and flush, which are defined here.
     def_delegators :@original_response,
                    :body, :charset, :chunked?, :code, :connection, :content_length, :content_type,
-                   :cookies, :deconstruct, :flush, :headers, :mime_type, :proxy_headers,
+                   :cookies, :deconstruct, :headers, :mime_type, :proxy_headers,
                    :readpartial, :reason, :status, :to_a, :to_s, :to_str, :version
 
     # path: the path of the request, for the error of data. Never the address,
@@ -49,7 +49,18 @@ module ApiRecipes
     # keeps nothing. The parse of http.rb is not forwarded: its error quotes
     # the body.
     def parse(type = nil)
-      read(type.to_s.empty? ? @mime_type : type)
+      case type
+      when nil, '' then read(@mime_type)
+      when String, Symbol then read(type)
+      else raise ArgumentError, 'the type given to parse must be a String or a Symbol'
+      end
+    end
+
+    # Reads the whole body, as the flush of http.rb does, and returns this
+    # response: the one of http.rb holds the request.
+    def flush
+      @original_response.flush
+      self
     end
 
     def success?
@@ -106,18 +117,31 @@ module ApiRecipes
       return nil if blank?(body_text)
 
       type = given || @original_response.mime_type
-      @original_response.parse(json?(type) ? JSON_TYPE : type)
+      @original_response.parse(parser_type(type))
     rescue HTTP::ParseError => e
       raise unreadable(*parse_problem(e, type)), cause: nil
     end
 
-    # JSON has one parser in http.rb, under one name: a type with the +json
-    # suffix (application/problem+json), in any case, is read with it.
-    def json?(type)
-      return false unless type.is_a?(String)
+    # JSON has one parser in http.rb, under one name: a JSON type that
+    # http.rb has no parser for is read with that one. A parser that the
+    # application registered for the type is left to read it.
+    def parser_type(type)
+      return type unless json?(type)
 
-      name = type.b.downcase
-      name == JSON_TYPE || name.end_with?(JSON_SUFFIX)
+      HTTP::MimeType[type]
+      type
+    rescue HTTP::UnsupportedMimeTypeError
+      JSON_TYPE
+    end
+
+    # application/json, or a type with the +json suffix
+    # (application/problem+json), in any case: only text made of the
+    # characters of a type, which the two values of a repeated header are not.
+    def json?(type)
+      return false unless type.is_a?(String) || type.is_a?(Symbol)
+
+      name = type.to_s.b.downcase
+      PLAIN_TYPE.match?(name) && (name == JSON_TYPE || name.end_with?(JSON_SUFFIX))
     end
 
     # An error of the network while the body arrives is let through. After
@@ -136,9 +160,10 @@ module ApiRecipes
     end
 
     # type is nil when the response has no type http.rb can read: then the
-    # header is named as it came, when it has something in it.
+    # header is named, when it has something in it, without its parameters.
     def parse_problem(error, type)
-      type ||= Array(@original_response.headers['Content-Type']).join(', ').strip
+      type ||= Array(@original_response.headers['Content-Type'])
+               .map { |value| value.to_s.split(';', 2).first.to_s.strip }.reject(&:empty?).join(', ')
       return ["the body is not valid #{shown_type(type)}", 'Read response.body.to_s'] unless
         error.cause.is_a?(HTTP::UnsupportedMimeTypeError)
       return ['it has a body and no content type', TYPE_ADVICE] if type.to_s.empty?

@@ -424,7 +424,8 @@ top-level constant of yours with the same name. Inside the classes that include
   `auth: { type: 'query' }`.
 - `response.request` was removed, because the request holds the credentials that
   were sent. `response.uri` and the other readers stay, and the http.rb response
-  is still `response.original_response`.
+  is still `response.original_response`. `response.flush` returns the response of
+  the gem, not the one of http.rb.
 - `response.to_s` returns the body, as the http.rb response does. In 2.x it was
   the default text of the object.
 - A redirect to a host with non-ASCII characters needs the `addressable` gem;

@@ -160,6 +160,34 @@ describe ApiRecipes::Response do
       expect(configure.things.with(mime_type: 'Application/JSON').run.data).to eq('id' => 1)
     end
 
+    it 'reads as JSON a JSON type given as a Symbol' do
+      respond_with('{"id":1}', 'text/plain')
+      expect(configure(mime_type: :'application/problem+json').things.run.data).to eq('id' => 1)
+      expect(configure({}, mime_type: :'Application/JSON').things.run.data).to eq('id' => 1)
+      expect(configure.things.with(mime_type: :'application/vnd.api+json').run.data).to eq('id' => 1)
+      expect(configure.things.run.parse(:'application/problem+json')).to eq('id' => 1)
+    end
+
+    it 'does not read as JSON a repeated content type, which http.rb gives as one text' do
+      [['application/problem+json; charset=utf-8'] * 2, ['application/x-yaml', 'x+json; q=1']].each do |values|
+        respond_with('{"id":1}', values)
+        response = configure.things.run
+        expect(response.headers['Content-Type']).to eq(values)
+        expect(unreadable(response).message).to include(' has no parser. ')
+      end
+    end
+
+    it 'leaves a +json type to the parser the application gave http.rb for it' do
+      type = 'application/vnd.spec-only+json'
+      HTTP::MimeType.register_adapter(type, Class.new(HTTP::MimeType::Adapter) { def decode(_text) = { 'mine' => true } })
+      respond_with('{"id":1}', type)
+      expect(configure.things.run.data).to eq('mine' => true)
+      respond_with('{"id":1}', 'text/plain')
+      expect(configure.things.run.parse(type)).to eq('mine' => true)
+    ensure
+      HTTP::MimeType.send(:adapters).delete(type)
+    end
+
     it 'names the +json type when the body is not valid JSON' do
       respond_with('{"id":', 'application/problem+json')
       expect(unreadable(configure.things.run).message).to eq("cannot read the data of the response on route '/things' (200): " \
@@ -187,9 +215,9 @@ describe ApiRecipes::Response do
     end
 
     it 'names every value of a repeated content type that is not a type' do
-      respond_with('{"id":1}', 'json')
+      respond_with('{"id":1}', %w[json yaml])
       response = configure.things.run
-      allow(response.original_response.headers).to receive(:[]).with('Content-Type').and_return(%w[json yaml])
+      expect(response.headers['Content-Type']).to eq(%w[json yaml])
       expect(unreadable(response).message).to include('(200): the content type "json, yaml" has no parser. ')
     end
 
@@ -199,7 +227,7 @@ describe ApiRecipes::Response do
     end
 
     it 'says that there is no content type when the header is blank' do
-      ['', ' '].each do |value|
+      ['', ' ', ['', ' ; q=1']].each do |value|
         respond_with('{"id":1}', value)
         expect(unreadable(configure.things.run).message).to include('(200): it has a body and no content type. ')
       end
@@ -374,6 +402,15 @@ describe ApiRecipes::Response do
       expect(configure.things.run.parse).to be_nil
     end
 
+    it 'takes a String or a Symbol, and refuses anything else before it reads' do
+      respond_with('{"id":1}', 'application/json')
+      response = configure(mime_type: 'text/csv').things.run
+      [false, true, 42, [], {}, Object.new, BasicObject.new].each do |type|
+        expect { response.parse(type) }.to raise_error(ArgumentError, 'the type given to parse must be a String or a Symbol')
+      end
+      expect { response.parse(nil) }.to raise_error(ApiRecipes::UnreadableResponse, /'text\/csv' has no parser/)
+    end
+
     it 'raises UnreadableResponse, with the type it was given' do
       respond_with('{"id":1}', 'application/json')
       response = configure.things.run
@@ -391,6 +428,14 @@ describe ApiRecipes::Response do
       expect(response.parse).to eq('id' => 1)
       expect(response.parse).not_to equal(response.data)
     end
+  end
+
+  it 'returns itself from flush, which reads the whole body' do
+    respond_with('{"id":1}', 'application/json')
+    response = configure.things.run
+    expect(response.flush).to equal(response)
+    expect { response.readpartial }.to raise_error(HTTP::StateError)
+    expect(response.data).to eq('id' => 1)
   end
 
   it 'tells what it can do' do
