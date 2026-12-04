@@ -153,7 +153,7 @@ describe 'Responses through the DSL' do
     end
 
     it 'shows as it is only a content type made of the characters of a type' do
-      { "text/‮plain" => '\xE2\x80\xAE', "text/\u009Bplain" => '\xC2\x9B',
+      { "text/\u202Eplain" => '\xE2\x80\xAE', "text/\u009Bplain" => '\xC2\x9B',
         "text/plain'. Set mime_type to 'evil" => %q("text/plain'. set mime_type to 'evil") }.each do |type, shown|
         answer('x', headers: { 'Content-Type' => type })
         message = unreadable(ApiRecipes.svc.users.run).message
@@ -165,6 +165,10 @@ describe 'Responses through the DSL' do
     it 'cuts the bytes of a long content type, before it escapes them' do
       answer('x', headers: { 'Content-Type' => "text/#{"\u{1F600}" * 100}" })
       expect(unreadable(ApiRecipes.svc.users.run).message.length).to be < 600
+
+      answer('x')
+      given = ApiRecipes.svc.users.with(mime_type: "text/#{"\u00E9" * 300}").run
+      expect(unreadable(given).message.length).to be < 600
     end
 
     it 'cuts a long content type sent by the server' do

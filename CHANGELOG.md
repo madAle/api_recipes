@@ -4,9 +4,10 @@
   `Content-Type`: a `204 No Content` no longer raises. A body that `data`
   cannot read (no `Content-Type`, a type that http.rb has no parser for, JSON
   that is not valid) raises the new `ApiRecipes::UnreadableResponse`, which
-  has `path` and `response`. Its message gives the status and, when the
-  response names one, the type, and never quotes the body as the error of
-  http.rb did. **It is not an `HTTP::Error`: a `rescue HTTP::Error` around
+  has `path` and `response`. Its message gives the status and the type, when
+  there is one, and never quotes the body as the error of http.rb did. A body
+  that is no longer there, read with `readpartial` or lost to a failed read,
+  raises it too. **It is not an `HTTP::Error`: a `rescue HTTP::Error` around
   `data`, around `fill`, or around a `run` whose `verify_with` reads `data`
   no longer catches it.** An error of the network while the body arrives is
   raised as it is.

@@ -369,7 +369,8 @@ cookie and redirects to itself now ends in the redirect-loop error of http.rb.
 In 2.x `data` passed on whatever http.rb or the JSON parser raised, also for a
 response with no body. Now an empty body gives `nil`, and a body that cannot be
 read (no `Content-Type`, a type that is not JSON, JSON that is not valid) raises
-`ApiRecipes::UnreadableResponse`, whose message never contains the body:
+`ApiRecipes::UnreadableResponse`, whose message never contains the body. The
+body is still on the response:
 
 ```ruby
 begin

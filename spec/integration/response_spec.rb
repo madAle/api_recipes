@@ -202,11 +202,16 @@ describe ApiRecipes::Response do
       expect { response.data }.to raise_error(HTTP::TimeoutError)
     end
 
-    it 'says nothing of readpartial alone when data is read again after a network error' do
+    # The stream of the body fails, and http.rb itself refuses the next read.
+    it 'lets a network error through, then says that the body is no longer available' do
       respond_with('{"id":1}', 'application/json')
       response = configure.things.run
-      allow(response.original_response.body).to receive(:to_s).and_raise(HTTP::StateError, 'body is being streamed')
+      stream = response.original_response.body.instance_variable_get(:@stream)
+      allow(stream).to receive(:readpartial).and_raise(HTTP::ConnectionError, 'response body ended prematurely')
+
+      expect { response.data }.to raise_error(HTTP::ConnectionError)
       expect(unreadable(response).message).to include('it was read in parts, or reading it failed')
+      expect { response.body.to_s }.to raise_error(HTTP::StateError)
     end
 
     it 'raises UnreadableResponse for the data of an error response that is not JSON' do

@@ -1388,12 +1388,15 @@ spaces and line breaks counts as empty. A JSON `null` gives `nil` too: read
 
 When there is a body that `data` cannot read (no `Content-Type`, a type that is
 not JSON, JSON that is not valid) it raises `ApiRecipes::UnreadableResponse`.
-The error has `path` and `response`, and its message gives the status and,
-when the response names one, the type, never the body: read
-`error.response.body.to_s`. `fill`, and a `verify_with` method that reads
-`data`, raise it as well. If a server sends JSON with the wrong
-`Content-Type`, set `mime_type: application/json` on the endpoint or on the
-API.
+The error has `path` and `response`, and its message gives the status and the
+type, when there is one, never the body: read `error.response.body.to_s`.
+`fill`, and a `verify_with` method that reads `data`, raise it as well. If a
+server sends JSON with the wrong `Content-Type`, set
+`mime_type: application/json` on the endpoint or on the API.
+
+`data` raises the same error when the body is no longer there, because it was
+read with `readpartial` or because reading it failed: then `body.to_s` raises
+`HTTP::StateError` too.
 
 `response.success?` tells whether the response passed the rule of the endpoint
 (see the next section). It is the way to check a response when `on_bad_code` is
