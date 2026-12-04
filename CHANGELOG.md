@@ -19,8 +19,9 @@
 - `response.parse` is no longer the method of http.rb, whose error quotes the
   body. It reads the body as `data` does, with the type it is given, a String
   or a Symbol, and keeps nothing: `nil` for an empty body,
-  `ApiRecipes::UnreadableResponse` for one it cannot read. **A `rescue HTTP::Error` around `response.parse` no longer
-  catches it.** The method of http.rb is `response.original_response.parse`.
+  `ApiRecipes::UnreadableResponse` for one it cannot read. **A `rescue
+  HTTP::Error` around `response.parse` no longer catches it.** The method of
+  http.rb is `response.original_response.parse`.
 - The error of `data` names a `Content-Type` that is not a type, like `json`,
   without its parameters, instead of saying that there is none.
 - `response.inspect` shows the type of the response cut at 100 bytes, and
