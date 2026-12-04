@@ -42,8 +42,8 @@ module ApiRecipes
 
         private
 
-        # entry as Context#address writes an origin: lower case, without the
-        # default port. nil when it is not a whole origin.
+        # entry as Context#address writes an origin: without the default
+        # port. nil when it is not a whole origin.
         def written(entry)
           return nil unless entry.is_a?(String) && entry.valid_encoding?
 
@@ -55,7 +55,7 @@ module ApiRecipes
           return nil unless port.nil? || PORTS.cover?(port)
 
           port = nil if port == Context::DEFAULT_PORTS[scheme]
-          "#{scheme}://#{match[2].downcase}#{":#{port}" if port}".freeze
+          "#{scheme}://#{match[2]}#{":#{port}" if port}".freeze
         end
       end
     end

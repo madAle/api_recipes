@@ -268,12 +268,11 @@ module ApiRecipes
       # only the one of the application does, with credential_origins.
       def check_origin(chain, index, destination)
         kind, level = chain[index]
-        return if level.origins == Origins::ANY
+        return if Origins.name?(level.origins, destination)
 
         registry = chain.respond_to?(:registry) ? chain.registry : Registry.current
         bound = origin_from(definition_in_force(kind, registry), chain, index, with: false)
         return if bound && destination && bound.casecmp?(destination)
-        return if Origins.name?(level.origins, destination)
 
         raise CredentialOriginMismatch.new(@definition.name, bound, destination, application: kind == :global)
       end
