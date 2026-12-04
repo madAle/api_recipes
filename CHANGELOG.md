@@ -25,7 +25,7 @@
   without its parameters, instead of saying that there is none.
 - `response.inspect` shows the type of the response cut at 100 bytes, and
   escaped when it is not made of the characters of a type. A response with no
-  type ends with its status.
+  `Content-Type` ends with its status.
 - `response.flush` returns the response of the gem, not the one of http.rb,
   which holds the request.
 

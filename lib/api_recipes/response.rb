@@ -118,22 +118,28 @@ module ApiRecipes
     def read(given)
       return nil if blank?(body_text)
 
-      @original_response.parse(parser_type(given || @original_response.mime_type))
+      type = given || server_type
+      @original_response.parse(parser_type(type) || '')
     rescue HTTP::ParseError => e
-      raise unreadable(*parse_problem(e, given || server_type)), cause: nil
+      raise unreadable(*parse_problem(e, type)), cause: nil
     end
 
     # JSON has one parser in http.rb, under one name: a JSON type that
     # http.rb has no parser for is read with that one. A parser that the
-    # application registered for the type, in lower case, is left to read it.
+    # application registered for the type, as it is written or in lower
+    # case, is left to read it.
     def parser_type(type)
       name = json_name(type)
       return type unless name
 
-      HTTP::MimeType[name]
-      name
+      [type, name].find { |known| parser?(known) } || JSON_TYPE
+    end
+
+    def parser?(type)
+      HTTP::MimeType[type]
+      true
     rescue HTTP::UnsupportedMimeTypeError
-      JSON_TYPE
+      false
     end
 
     # type in lower case when it is application/json or has the +json suffix
@@ -146,10 +152,10 @@ module ApiRecipes
       name if TYPE_NAME.match?(name) && (name == JSON_TYPE || name.end_with?(JSON_SUFFIX))
     end
 
-    # The Content-Type of the response as the gem shows it: each value of the
-    # header without its parameters, in lower case. nil when there is none.
-    # http.rb gives a repeated header, and one with a slash in a parameter,
-    # as one text with the parameters in it.
+    # The Content-Type of the response as the gem reads it and shows it: each
+    # value of the header without its parameters, in lower case, as bytes.
+    # nil when there is none. http.rb gives a repeated header, and one with
+    # a slash in a parameter, as one text with the parameters in it.
     def server_type
       values = Array(@original_response.headers['Content-Type'])
                .map { |value| value.to_s.b.split(';', 2).first.to_s.strip.downcase }.reject(&:empty?)

@@ -179,6 +179,37 @@ describe ApiRecipes::Response do
       expect(unreadable(configure.things.run).message).to include('the content type "application/json, application/json" has no parser. ')
     end
 
+    it 'reads with the one value of a repeated content type when the others are empty, and shows that one' do
+      respond_with('{"id":1}', ['', 'application/json; charset=utf-8'])
+      response = configure.things.run
+      expect(response.data).to eq('id' => 1)
+      expect(response.inspect).to eq('#<ApiRecipes::Response 200 OK application/json>')
+    end
+
+    it 'does not read as JSON a type given with a letter that only lower case makes ASCII' do
+      respond_with('{"id":1}', 'text/plain')
+      error = unreadable(configure.things.with(mime_type: "application/\u{212A}+json").run)
+      expect(error.message).to include(' has no parser. ')
+      expect(error.message).to be_ascii_only
+    end
+
+    it 'reads the content type as bytes: one that is not valid text is shown, and raises nothing else' do
+      respond_with('{"id":1}', "text/pl\xFFain".dup.force_encoding('UTF-8'))
+      response = configure.things.run
+      expect(response.inspect).to eq('#<ApiRecipes::Response 200 OK "text/pl\xFFain">')
+      expect(unreadable(response).message).to include('the content type "text/pl\xFFain" has no parser. ')
+    end
+
+    it 'leaves a +json type to a parser the application registered with capital letters' do
+      type = 'Application/Vnd.Spec-Mixed+json'
+      HTTP::MimeType.register_adapter(type, Class.new(HTTP::MimeType::Adapter) { def decode(_text) = { 'mine' => true } })
+      respond_with('{"id":1}', 'text/plain')
+      expect(configure(mime_type: type).things.run.data).to eq('mine' => true)
+      expect(configure.things.run.parse(type)).to eq('mine' => true)
+    ensure
+      HTTP::MimeType.send(:adapters).delete(type)
+    end
+
     it 'leaves a +json type to the parser the application gave http.rb for it' do
       type = 'application/vnd.spec-only+json'
       HTTP::MimeType.register_adapter(type, Class.new(HTTP::MimeType::Adapter) { def decode(_text) = { 'mine' => true } })
@@ -200,7 +231,7 @@ describe ApiRecipes::Response do
     end
 
     it 'reads no other suffix, and no type that only looks like JSON' do
-      %w[application/vnd.api+yaml application/jsonx text/x+jsonp application/json+xml].each do |type|
+      %w[application/vnd.api+yaml application/jsonx text/x+jsonp application/json+xml a/b/c+json].each do |type|
         respond_with('{"id":1}', type)
         expect(unreadable(configure.things.run).message).to include("the content type '#{type}' has no parser. ")
       end
