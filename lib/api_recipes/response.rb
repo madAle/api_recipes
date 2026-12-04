@@ -13,15 +13,17 @@ module ApiRecipes
     PLAIN_TYPE = %r{\A[A-Za-z0-9._+/-]+\z}
     TYPE_LIMIT = 100
     TYPE_ADVICE = 'Set mime_type on the endpoint or on the api, or read response.body.to_s'
+    JSON_TYPE = 'application/json'
+    JSON_SUFFIX = '+json'
 
     attr_reader :original_response
 
     # Public instance methods of HTTP::Response (http.rb 6) except request and
-    # deconstruct_keys, which would show the request, and uri and inspect,
-    # which are defined here.
+    # deconstruct_keys, which would show the request, and uri, inspect and
+    # parse, which are defined here.
     def_delegators :@original_response,
                    :body, :charset, :chunked?, :code, :connection, :content_length, :content_type,
-                   :cookies, :deconstruct, :flush, :headers, :mime_type, :parse, :proxy_headers,
+                   :cookies, :deconstruct, :flush, :headers, :mime_type, :proxy_headers,
                    :readpartial, :reason, :status, :to_a, :to_s, :to_str, :version
 
     # path: the path of the request, for the error of data. Never the address,
@@ -38,9 +40,16 @@ module ApiRecipes
     def data
       return @data if @parsed
 
-      @data = read_data
+      @data = read(@mime_type)
       @parsed = true
       @data
+    end
+
+    # Reads the body as data does, with the given type when there is one, and
+    # keeps nothing. The parse of http.rb is not forwarded: its error quotes
+    # the body.
+    def parse(type = nil)
+      read(type.to_s.empty? ? @mime_type : type)
     end
 
     def success?
@@ -71,8 +80,10 @@ module ApiRecipes
       filled
     end
 
+    # The type is text of the server, shown as in the error of data.
     def inspect
-      "#<#{self.class.name} #{status} #{mime_type}>"
+      type = @original_response.mime_type
+      "#<#{[self.class.name, status, type && shown_type(type, quote: '')].compact.join(' ')}>"
     end
 
     # The http.rb response holds the request, with its credential: a Response
@@ -87,15 +98,26 @@ module ApiRecipes
 
     private
 
-    # nil for an empty body, whatever its type. An error of http.rb about the
+    # nil for an empty body, whatever its type. given is the type to read it
+    # with, nil for the one of the response. An error of http.rb about the
     # body is not raised as it is, and is not kept as the cause: its message
     # quotes the body.
-    def read_data
+    def read(given)
       return nil if blank?(body_text)
 
-      @original_response.parse(@mime_type)
+      type = given || @original_response.mime_type
+      @original_response.parse(json?(type) ? JSON_TYPE : type)
     rescue HTTP::ParseError => e
-      raise unreadable(*parse_problem(e)), cause: nil
+      raise unreadable(*parse_problem(e, type)), cause: nil
+    end
+
+    # JSON has one parser in http.rb, under one name: a type with the +json
+    # suffix (application/problem+json), in any case, is read with it.
+    def json?(type)
+      return false unless type.is_a?(String)
+
+      name = type.b.downcase
+      name == JSON_TYPE || name.end_with?(JSON_SUFFIX)
     end
 
     # An error of the network while the body arrives is let through. After
@@ -113,8 +135,10 @@ module ApiRecipes
       text.empty? || (BLANK_BYTES.include?(text.getbyte(0)) && BLANK.match?(text.b))
     end
 
-    def parse_problem(error)
-      type = @mime_type || @original_response.mime_type
+    # type is nil when the response has no type http.rb can read: then the
+    # header is named as it came, when it has something in it.
+    def parse_problem(error, type)
+      type ||= Array(@original_response.headers['Content-Type']).join(', ').strip
       return ["the body is not valid #{shown_type(type)}", 'Read response.body.to_s'] unless
         error.cause.is_a?(HTTP::UnsupportedMimeTypeError)
       return ['it has a body and no content type', TYPE_ADVICE] if type.to_s.empty?
@@ -124,10 +148,10 @@ module ApiRecipes
 
     # The type is text of the server: only its first bytes are shown, as they
     # are when they are the characters of a type, escaped otherwise.
-    def shown_type(type)
+    def shown_type(type, quote: "'")
       bytes = type.to_s.b
       bytes = "#{bytes[0, TYPE_LIMIT]}..." if bytes.bytesize > TYPE_LIMIT
-      PLAIN_TYPE.match?(bytes) ? "'#{bytes}'" : bytes.inspect
+      PLAIN_TYPE.match?(bytes) ? "#{quote}#{bytes}#{quote}" : bytes.inspect
     end
 
     def unreadable(reason, advice)

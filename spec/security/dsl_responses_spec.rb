@@ -171,6 +171,41 @@ describe 'Responses through the DSL' do
       expect(unreadable(given).message.length).to be < 600
     end
 
+    it 'says nothing of the body from parse, which is not the one of http.rb' do
+      answer('{"token":BODY-MARK}')
+      response = ApiRecipes.svc.users.run
+      [[], ['application/json'], [:json]].each do |arguments|
+        expect { response.parse(*arguments) }.to raise_error(ApiRecipes::UnreadableResponse) do |error|
+          expect(error.cause).to be_nil
+          [error.message, error.full_message, error.detailed_message, error.inspect].each do |shown|
+            expect(shown).not_to include('BODY-MARK')
+            expect(shown).not_to include('SECRET')
+          end
+        end
+      end
+    end
+
+    it 'escapes and cuts a content type that is not a type, which has no slash' do
+      answer('x', headers: { 'Content-Type' => "js\e[31mon" })
+      message = unreadable(ApiRecipes.svc.users.run).message
+      expect(message).not_to include("\e")
+      expect(message).to include('js\e[31mon')
+
+      answer('x', headers: { 'Content-Type' => 'a' * 300 })
+      message = unreadable(ApiRecipes.svc.users.run).message
+      expect(message).to include("#{'a' * 100}...")
+      expect(message).not_to include('a' * 101)
+    end
+
+    it 'shows the content type in inspect as text a terminal does not obey, and cut' do
+      { "text/\e[31mplain" => '#<ApiRecipes::Response 200 OK "text/\e[31mplain">',
+        "text/\u{202E}plain" => '#<ApiRecipes::Response 200 OK "text/\xE2\x80\xAEplain">',
+        "text/#{'a' * 300}" => "#<ApiRecipes::Response 200 OK text/#{'a' * 95}...>" }.each do |type, shown|
+        answer('x', headers: { 'Content-Type' => type })
+        expect(ApiRecipes.svc.users.run.inspect).to eq(shown)
+      end
+    end
+
     it 'cuts a long content type sent by the server' do
       answer('x', headers: { 'Content-Type' => "text/#{'a' * 300}" })
       message = unreadable(ApiRecipes.svc.users.run).message

@@ -145,6 +145,66 @@ describe ApiRecipes::Response do
       expect(error.message).to include("(200): the content type 'text/csv' has no parser. ")
     end
 
+    it 'reads as JSON a type that ends in +json' do
+      %w[application/problem+json application/vnd.api+json Application/HAL+JSON].each do |type|
+        respond_with('{"id":1}', "#{type}; charset=utf-8")
+        expect(configure.things.run.data).to eq('id' => 1)
+      end
+    end
+
+    it 'reads as JSON a JSON type given with mime_type, in any case' do
+      respond_with('{"id":1}', 'text/plain')
+      expect(configure(mime_type: 'application/problem+json').things.run.data).to eq('id' => 1)
+      expect(configure({}, mime_type: 'application/problem+json').things.run.data).to eq('id' => 1)
+      expect(configure.with(mime_type: 'Application/Problem+JSON').things.run.data).to eq('id' => 1)
+      expect(configure.things.with(mime_type: 'Application/JSON').run.data).to eq('id' => 1)
+    end
+
+    it 'names the +json type when the body is not valid JSON' do
+      respond_with('{"id":', 'application/problem+json')
+      expect(unreadable(configure.things.run).message).to eq("cannot read the data of the response on route '/things' (200): " \
+                                                             "the body is not valid 'application/problem+json'. " \
+                                                             'Read response.body.to_s')
+    end
+
+    it 'reads no other suffix, and no type that only looks like JSON' do
+      %w[application/vnd.api+yaml application/jsonx text/x+jsonp application/json+xml].each do |type|
+        respond_with('{"id":1}', type)
+        expect(unreadable(configure.things.run).message).to include("the content type '#{type}' has no parser. ")
+      end
+    end
+
+    it 'gives http.rb no parser for a +json type' do
+      respond_with('{"id":1}', 'application/problem+json')
+      configure.things.run.data
+      expect { HTTP::MimeType['application/problem+json'] }.to raise_error(HTTP::UnsupportedMimeTypeError)
+    end
+
+    it 'names a content type that is not a type' do
+      respond_with('{"id":1}', 'json')
+      expect(unreadable(configure.things.run).message).to eq("cannot read the data of the response on route '/things' (200): " \
+                                                             "the content type 'json' has no parser. #{advice}")
+    end
+
+    it 'names every value of a repeated content type that is not a type' do
+      respond_with('{"id":1}', 'json')
+      response = configure.things.run
+      allow(response.original_response.headers).to receive(:[]).with('Content-Type').and_return(%w[json yaml])
+      expect(unreadable(response).message).to include('(200): the content type "json, yaml" has no parser. ')
+    end
+
+    it 'names a content type that is not a type and has bytes that are not text' do
+      respond_with('{"id":1}', "js\xFFon ".b)
+      expect(unreadable(configure.things.run).message).to include('(200): the content type "js\xFFon" has no parser. ')
+    end
+
+    it 'says that there is no content type when the header is blank' do
+      ['', ' '].each do |value|
+        respond_with('{"id":1}', value)
+        expect(unreadable(configure.things.run).message).to include('(200): it has a body and no content type. ')
+      end
+    end
+
     it 'raises UnreadableResponse for a body that is not valid JSON' do
       respond_with('{"id":', 'application/json')
       error = unreadable(configure.things.run)
@@ -193,6 +253,7 @@ describe ApiRecipes::Response do
       expect(unreadable(response).message).to eq("cannot read the data of the response on route '/things' (200): " \
                                                  'the body is no longer available: it was read in parts, or reading it failed. ' \
                                                  'Read data before readpartial')
+      expect(unreadable(response).cause).to be_nil
     end
 
     it 'lets a network error through while the body is read' do
@@ -211,6 +272,7 @@ describe ApiRecipes::Response do
 
       expect { response.data }.to raise_error(HTTP::ConnectionError)
       expect(unreadable(response).message).to include('it was read in parts, or reading it failed')
+      expect(unreadable(response).cause).to be_nil
       expect { response.body.to_s }.to raise_error(HTTP::StateError)
     end
 
@@ -288,12 +350,60 @@ describe ApiRecipes::Response do
     end
   end
 
+  describe '#parse' do
+    it 'reads like data, with the mime_type of the endpoint' do
+      respond_with('{"id":1}', 'text/plain')
+      expect(configure(mime_type: 'application/json').things.run.parse).to eq('id' => 1)
+    end
+
+    it 'reads with the type it is given, before the one of the endpoint' do
+      respond_with('{"id":1}', 'text/plain')
+      response = configure(mime_type: 'text/csv').things.run
+      ['application/json', :json, 'application/problem+json'].each do |type|
+        expect(response.parse(type)).to eq('id' => 1)
+      end
+    end
+
+    it 'takes an empty type as no type' do
+      respond_with('{"id":1}', 'application/json')
+      expect(configure.things.run.parse('')).to eq('id' => 1)
+    end
+
+    it 'gives nil for an empty body' do
+      respond_with(" \r\n", 'application/json')
+      expect(configure.things.run.parse).to be_nil
+    end
+
+    it 'raises UnreadableResponse, with the type it was given' do
+      respond_with('{"id":1}', 'application/json')
+      response = configure.things.run
+      expect { response.parse('text/csv') }
+        .to raise_error(ApiRecipes::UnreadableResponse, "cannot read the data of the response on route '/things' (200): " \
+                                                        "the content type 'text/csv' has no parser. " \
+                                                        'Set mime_type on the endpoint or on the api, or read response.body.to_s')
+    end
+
+    it 'keeps nothing: data is read by itself, before and after' do
+      respond_with('{"id":1}', 'application/json')
+      response = configure.things.run
+      expect { response.parse('text/csv') }.to raise_error(ApiRecipes::UnreadableResponse)
+      expect(response.data).to eq('id' => 1)
+      expect(response.parse).to eq('id' => 1)
+      expect(response.parse).not_to equal(response.data)
+    end
+  end
+
   it 'tells what it can do' do
     respond_with('{"id":1}', 'application/json')
     response = configure.things.run
     expect(response).to respond_to(:code, :status, :headers, :body, :data, :fill, :success?)
     expect(response).not_to respond_to(:request)
     expect(response.inspect).to eq('#<ApiRecipes::Response 200 OK application/json>')
+  end
+
+  it 'shows no type in inspect when the response has none' do
+    stub_request(:get, url).to_return(status: 204, body: '')
+    expect(configure.things.run.inspect).to eq('#<ApiRecipes::Response 204 No Content>')
   end
 
   it 'returns the cookies of the response as HTTP::Cookie objects' do
