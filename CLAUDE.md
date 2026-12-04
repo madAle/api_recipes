@@ -43,6 +43,7 @@ fails under 90% line coverage.
 | `lib/api_recipes/internals/handles.rb` | generates the subclasses of `Api` and `Endpoint` with one method per child |
 | `lib/api_recipes/internals/context.rb` | which tree, which owner and which `with` options a chain uses; resolves values |
 | `lib/api_recipes/internals/level.rb`, `credential.rb` | credentials and variables assigned to the module, a class or an object |
+| `lib/api_recipes/internals/origins.rb` | `credential_origins` of `config.values`: the other origins the credential of the application may go to |
 | `lib/api_recipes/internals/plain_yaml.rb` | reads YAML that is only data: no anchors, aliases, tags, merge keys, repeated keys; used for recipes and locks |
 | `lib/api_recipes/internals/recipe.rb`, `recipe_lock.rb` | a portable recipe (`NAME.recipe.yml`) with the rules of its format, and the `recipes.lock` of its folder |
 | `lib/api_recipes/internals/registry.rb` | what `configure` produced, swapped in at once; the global apis |

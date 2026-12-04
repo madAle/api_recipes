@@ -12,6 +12,13 @@
   no longer catches it.** An error of the network while the body arrives is
   raised as it is.
   `api_recipes upgrade` lists the change among those it cannot find.
+- `config.values` takes `credential_origins` next to the credential of an API:
+  a list of whole origins, like `https://host:port`, that the credential may
+  also be sent to, or `:any`. One credential can then follow a variable to the
+  nodes of a cluster. Without it nothing changes: a credential goes only to the
+  origin it was given for. Nothing else takes it: not `api` in a class, not
+  `with`, not a recipe. The message of `ApiRecipes::CredentialOriginMismatch`
+  names it when the credential is the one of the application.
 
 ## Version 3.0.0.beta5
 
