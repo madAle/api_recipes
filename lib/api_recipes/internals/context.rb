@@ -264,11 +264,11 @@ module ApiRecipes
       # The global level uses the global definition, the others the owner's one:
       # every other level of the chain was written through the declaration in
       # use, whose tree that is.
-      # The level that holds the credential can name other origins for it:
-      # only the one of the application does, with credential_origins.
+      # The level of the application can name other origins for the
+      # credential it holds, with credential_origins: no other level is asked.
       def check_origin(chain, index, destination)
         kind, level = chain[index]
-        return if Origins.name?(level.origins, destination)
+        return if kind == :global && Origins.name?(level.origins, destination)
 
         registry = chain.respond_to?(:registry) ? chain.registry : Registry.current
         bound = origin_from(definition_in_force(kind, registry), chain, index, with: false)

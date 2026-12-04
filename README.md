@@ -1675,7 +1675,8 @@ end
 ```
 
 Each entry is a whole origin, `https://host` or `https://host:port`, and
-nothing else: no path, no user, no variable, no wildcard. The origin the
+nothing else: no path, no user, no variable, no wildcard. An entry can also
+begin with `http://`: the credential then goes there in clear. The origin the
 credential was given for needs no entry. `credential_origins: :any` sends the
 credential wherever the request goes, plain `http` included. Use it only when
 the host, the port and the protocol that reach `with` and the variables never

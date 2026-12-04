@@ -105,8 +105,8 @@ module ApiRecipes
         # The level that given describes: variables, and authorization or
         # basic_auth. A credential given as nil means "send none". origins:
         # true for the level of the application, the only one that takes
-        # credential_origins: the key never reaches the compiler, so that no
-        # other place takes it as an option.
+        # credential_origins: the key is taken out here and is no option for
+        # the compiler, which refuses it wherever else it is written.
         def level_from(given, where, origins: false)
           raise ConfigurationError.new(["#{where}: must be a Hash"]) unless given.is_a?(Hash)
 
@@ -128,7 +128,7 @@ module ApiRecipes
 
           kind = (names & %i[authorization basic_auth]).first
           about_origins, given = given.partition { |key, _value| key.to_s == Origins::KEY.to_s }.map(&:to_h)
-          unless about_origins.empty? || kind
+          unless about_origins.values.first.nil? || kind
             raise ConfigurationError.new(["#{where}: #{Origins::KEY} is given with authorization or basic_auth"])
           end
 

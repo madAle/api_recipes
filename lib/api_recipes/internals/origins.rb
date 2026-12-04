@@ -9,10 +9,12 @@ module ApiRecipes
       ANY = :any
       KEY = :credential_origins
       # A scheme, a host as the gem takes one and a port: nothing before,
-      # nothing after, so no user, no path and no line break.
+      # nothing after, so no user, no path and no line break. It is matched
+      # against ASCII text only: without its case, a letter of another
+      # alphabet is taken for one of these.
       ENTRY = %r{\A(https?)://([A-Za-z0-9._-]+)(?::([0-9]{1,5}))?\z}i
       PORTS = (1..65_535)
-      WHOLE = "'https://host' or 'https://host:port'"
+      WHOLE = "'https://host' or 'https://host:port', with https or http"
 
       class << self
         # nil, ANY, or a frozen list of origins written as a request writes
@@ -45,7 +47,7 @@ module ApiRecipes
         # entry as Context#address writes an origin: without the default
         # port. nil when it is not a whole origin.
         def written(entry)
-          return nil unless entry.is_a?(String) && entry.valid_encoding?
+          return nil unless entry.is_a?(String) && entry.ascii_only?
 
           match = ENTRY.match(entry)
           return nil unless match

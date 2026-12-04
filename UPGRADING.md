@@ -138,7 +138,8 @@ own raises:
 ```
 api 'github': the credential is bound to "https://api.github.com" but the request goes to
 "https://ent.example.test". Set the credential at the level that changes the destination,
-or set it to nil to send none
+or set it to nil to send none, or name that origin in credential_origins, next to the
+credential in config.values
 ```
 
 Give the credential where the class declares the API:
@@ -149,6 +150,10 @@ class EnterpriseClient
   api :github, host: 'ent.example.test', authorization: "Bearer #{ENV.fetch('ENTERPRISE_TOKEN')}"
 end
 ```
+
+When the credential of the application is meant for that origin too, name the
+origin with `credential_origins` in `config.values` instead (see
+"Authorization" in the README).
 
 ### Credentials are given when the application starts
 
@@ -493,7 +498,8 @@ You can adopt these when you are ready. The [README](README.md) describes each o
 
 - Path parameters are encoded, and `nil`, empty, `.` and `..` are refused.
 - Variables are checked where they end up: host, path or header.
-- A credential is sent only to the origin it was set for, and a value with a
+- A credential is sent only to the origin it was set for, or to one that the
+  application names for it with `credential_origins`, and a value with a
   control character is refused.
 - Redirects to another origin drop the credentials and cookies.
 - Logs, error messages of the gem and `inspect` never show a credential, a

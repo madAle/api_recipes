@@ -51,6 +51,14 @@ describe 'The origins a credential may go to' do
 
     ApiRecipes.svc.with(host: 'NODE1.example.test', port: 8443).users.run
     expect(WebMock).to have_requested(:get, 'https://node1.example.test:8443/users').with(headers: token)
+
+    shared(['https://node1.example.test'])
+    [{ host: 'node1.example.test', port: 8443 }, { host: 'node1.example.test.evil.test' },
+     { host: 'node1.example.testing' }, { host: 'evil-node1.example.test' }].each do |options|
+      expect { ApiRecipes.svc.with(options).users.run }.to mismatch
+    end
+    expect(WebMock).not_to have_requested(:any, /evil|testing/)
+    expect(WebMock).to have_requested(:get, 'https://node1.example.test:8443/users').once
   end
 
   it 'reads a listed origin as the request writes its own: any case, the default port left out' do
@@ -82,12 +90,28 @@ describe 'The origins a credential may go to' do
     expect(WebMock).not_to have_requested(:any, /.*/)
   end
 
+  it 'is read only on the level of the application: origins on another level name nothing' do
+    client = Class.new do
+      include ApiRecipes
+      api :svc
+    end.new
+    client.svc.authorization = 'Bearer OBJECT'
+    declaration = client.class.instance_variable_get(ApiRecipes::Internals::Declaration::IVAR).fetch(:svc)
+    write_level(client, declaration) { |level| level.with(origins: :any) }
+
+    expect { client.svc.with(host: 'other.example.test').users.run }.to mismatch
+    client.svc.users.run
+    expect(WebMock).to have_requested(:get, 'https://api.example.test/users').with(headers: { 'Authorization' => 'Bearer OBJECT' })
+    expect(WebMock).not_to have_requested(:any, /other\.example\.test/)
+  end
+
   it 'cannot be given without the credential it is about' do
     [{ credential_origins: :any }, { variables: {}, credential_origins: ['https://other.example.test'] },
      { 'credential_origins' => :any }].each do |values|
       expect { ApiRecipes.configure { |config| config.values = { svc: values } } }
         .to raise_error(ApiRecipes::ConfigurationError, /values\.svc: credential_origins is given with authorization or basic_auth/)
     end
+    ApiRecipes.configure { |config| config.values = { svc: { variables: {}, credential_origins: nil } } }
     ApiRecipes.configure { |config| config.values = { svc: { authorization: 'Bearer SHARED' } } }
     expect { ApiRecipes.svc.with(host: 'other.example.test').users.run }.to mismatch
   end
@@ -127,7 +151,11 @@ describe 'The origins a credential may go to' do
                ['https://*.example.test'], ['https://{shop}.example.test'], ['https://'], [''], [nil], [42], [:any, 'https://a.test'],
                ["https://other.example.test\n"], ["https://other.example.test\nhttps://SECRET.test"],
                ["SECRET\nhttps://other.example.test"], [' https://other.example.test'],
-               ['https://other.example.test', 'https://SECRET@evil.test']]
+               ['https://other.example.test', 'https://SECRET@evil.test'],
+               [:'https://other.example.test'], [URI('https://other.example.test')],
+               ["https://\u{212A}example.test"], ["http\u{17F}://other.example.test"],
+               ["https://other.example.test\u{FF0E}evil.test"], ['https://other.example.test'.encode('UTF-16LE')],
+               ["https://other.example.test\xFF".dup.force_encoding('UTF-8')], ['https://other.example.test'.b + "\xC3\xA9".b]]
     refused.each do |origins|
       expect { shared(origins) }.to raise_error(ApiRecipes::ConfigurationError) { |error|
         expect(error.message).to include('values.svc.credential_origins')
