@@ -67,16 +67,19 @@ module ApiRecipes
   end
 
   class CredentialOriginMismatch < Error
-    def initialize(api, credential_origin, request_origin)
+    # application: the credential is the one of config.values, the only one
+    # that credential_origins can send to other origins.
+    def initialize(api, credential_origin, request_origin, application: false)
+      remedy = application ? ', or name that origin in credential_origins, next to the credential in config.values' : ''
       if credential_origin
         super("api '#{api}': the credential is bound to #{credential_origin.inspect} but the request goes to " \
               "#{request_origin.inspect}. Set the credential at the level that changes the destination, " \
-              'or set it to nil to send none')
+              "or set it to nil to send none#{remedy}")
       else
         super("api '#{api}': the origin of the credential cannot be determined at the level that holds it " \
               '(for example, a variable of the host has no value there), so it is not sent to ' \
               "#{request_origin.inspect}. Set the credential at the level that sets the destination, " \
-              'or give the level that holds it the values its host needs')
+              "or give the level that holds it the values its host needs#{remedy}")
       end
     end
   end

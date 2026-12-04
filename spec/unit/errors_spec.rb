@@ -56,6 +56,14 @@ describe 'ApiRecipes errors' do
     expect(message).not_to include('nil')
   end
 
+  it 'names credential_origins in a CredentialOriginMismatch only for a credential of the application' do
+    remedy = 'or name that origin in credential_origins, next to the credential in config.values'
+    [%w[svc https://a.test https://b.test], ['svc', nil, 'https://b.test']].each do |arguments|
+      expect(ApiRecipes::CredentialOriginMismatch.new(*arguments).message).not_to include('credential_origins')
+      expect(ApiRecipes::CredentialOriginMismatch.new(*arguments, application: true).message).to end_with(remedy)
+    end
+  end
+
   it 'does not define the classes that were never raised' do
     %i[RouteAndResourceNamesClashError MissingRouteAttribute ProvidedObjectNotAsResponseData
        NoConfigurationGivenForEndpoint].each { |name| expect(ApiRecipes.const_defined?(name)).to eq(false) }

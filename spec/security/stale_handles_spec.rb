@@ -96,6 +96,34 @@ describe 'An api held across a configure' do
       .with(headers: { 'Authorization' => 'Bearer SAME' }).twice
   end
 
+  it 'takes a credential to the host of the old configuration only when the application names that origin, or says any' do
+    configure_test_apis(old_config)
+    held = ApiRecipes.svc
+    configure_test_apis(new_config)
+
+    global_values(svc: { authorization: 'Bearer NEW', credential_origins: ['https://other.example.test'] })
+    expect { held.users.run }.to raise_error(ApiRecipes::CredentialOriginMismatch)
+    expect(WebMock).not_to have_requested(:any, /example\.test/)
+
+    global_values(svc: { authorization: 'Bearer NEW', credential_origins: ['https://old.example.test'] })
+    held.users.run
+    global_values(svc: { authorization: 'Bearer NEW', credential_origins: :any })
+    held.users.run
+    expect(WebMock).to have_requested(:get, 'https://old.example.test/users').with(headers: { 'Authorization' => 'Bearer NEW' }).twice
+  end
+
+  it 'reads the origins when the request is sent: a configure that takes them away holds for an api kept from before' do
+    configure_test_apis(new_config)
+    global_values(svc: { authorization: 'Bearer NEW', credential_origins: :any })
+    held = ApiRecipes.svc.with(host: 'other.example.test')
+    held.users.run
+    expect(WebMock).to have_requested(:get, 'https://other.example.test/users').once
+
+    global_values(svc: { authorization: 'Bearer NEW' })
+    expect { held.users.run }.to raise_error(ApiRecipes::CredentialOriginMismatch)
+    expect(WebMock).to have_requested(:get, 'https://other.example.test/users').once
+  end
+
   it 'still sends a credential given with with, which belongs to the chain' do
     configure_test_apis(old_config)
     held = ApiRecipes.svc
