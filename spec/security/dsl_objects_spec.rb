@@ -225,6 +225,7 @@ describe 'Objects of the DSL' do
 
     it 'does not expose the request and does not show it in inspect' do
       expect(response).not_to respond_to(:request)
+      expect(response.flush).to equal(response)
       expect(response).not_to respond_to(:deconstruct_keys)
       expect(response.inspect).not_to match(/SECRET|key=/)
       expect(PP.pp(response, +'')).not_to match(/SECRET|key=/)
