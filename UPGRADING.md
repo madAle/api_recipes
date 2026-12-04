@@ -364,6 +364,26 @@ to the other host. Cookies that a server sets during a chain of redirects are no
 carried to the next hop any more (they were with http.rb 5). A page that sets a
 cookie and redirects to itself now ends in the redirect-loop error of http.rb.
 
+### `response.data` on an empty body, and on one it cannot read
+
+In 2.x `data` passed on whatever http.rb or the JSON parser raised, also for a
+response with no body. Now an empty body gives `nil`, and a body that cannot be
+read (no `Content-Type`, a type that is not JSON, JSON that is not valid) raises
+`ApiRecipes::UnreadableResponse`, whose message never contains the body:
+
+```ruby
+begin
+  response.data
+rescue ApiRecipes::UnreadableResponse => e
+  e.response.body.to_s
+end
+```
+
+A `rescue HTTP::Error` or a `rescue JSON::ParserError` written around `data`
+no longer catches it. Timeouts and connection errors are still errors of
+http.rb. Code that reads a key of `data` after a call that can answer without a
+body gets `nil`: check `response.data.nil?` first.
+
 ### `fill`
 
 `fill` calls only public writers. It used to call private ones, and it swallowed
@@ -379,7 +399,8 @@ classes. In 3.0 `Route` and `Settings` are gone, so a top-level `Route` or
 `Settings` of yours is found again. `Error`, `Internals`, `VERSION` and the new
 error classes (`ConfigurationError`, `CredentialOriginMismatch`,
 `InvalidCredential`, `InvalidPathParameter`, `InvalidUrl`, `InvalidVariable`,
-`MissingVariable`, `RecipeFileError`, `UnknownEndpoint`) are new, and hide a
+`MissingVariable`, `RecipeFileError`, `UnknownEndpoint`, `UnreadableResponse`)
+are new, and hide a
 top-level constant of yours with the same name. Inside the classes that include
 `ApiRecipes`, write it with a leading `::`, for example `::Error`. The
 [README](README.md#good-to-know) lists all the names.

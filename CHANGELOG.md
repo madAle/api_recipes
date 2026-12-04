@@ -1,3 +1,15 @@
+## Unreleased
+
+- `response.data` gives `nil` for an empty body, whatever the status and the
+  `Content-Type`: a `204 No Content` no longer raises. A body that `data`
+  cannot read (no `Content-Type`, a type that http.rb has no parser for, JSON
+  that is not valid) raises the new `ApiRecipes::UnreadableResponse`, which
+  has `path` and `response`. Its message gives the status and the type, and
+  never quotes the body as the error of http.rb did. **It is not an
+  `HTTP::Error`: a `rescue HTTP::Error` around `data` no longer catches it.**
+  An error of the network while the body arrives is raised as it is.
+  `api_recipes upgrade` lists the change among those it cannot find.
+
 ## Version 3.0.0.beta5
 
 The fifth pre-release of 3.0 describes every api with a portable recipe or

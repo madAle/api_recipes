@@ -1380,10 +1380,17 @@ response.headers['Content-Type']  # => "application/json; charset=utf-8"
 response.body.to_s                # => "{\"login\":\"octocat\", ...}"
 ```
 
-`data` parses the body according to the `Content-Type` of the response. For
-anything that is not JSON, or for an empty body, it raises `HTTP::Error`: read
-`response.body.to_s` instead. If a server sends JSON with the wrong
-`Content-Type`, set `mime_type: application/json` on the endpoint or on the API.
+`data` parses the body according to the `Content-Type` of the response, with
+the parser of http.rb, which reads JSON. An empty body gives `nil`, whatever
+the status and the type: a `204 No Content` needs nothing special. A JSON
+`null` gives `nil` too, and `response.body.to_s.empty?` tells the two apart.
+
+When there is a body that `data` cannot read (no `Content-Type`, a type that is
+not JSON, JSON that is not valid) it raises `ApiRecipes::UnreadableResponse`.
+The error has `path` and `response`, and its message gives the status and the
+type, never the body: read `error.response.body.to_s`. If a server sends JSON
+with the wrong `Content-Type`, set `mime_type: application/json` on the
+endpoint or on the API.
 
 `response.success?` tells whether the response passed the rule of the endpoint
 (see the next section). It is the way to check a response when `on_bad_code` is
@@ -1486,6 +1493,8 @@ end
 The method can be private. It is looked up on the caller, so `verify_with` is
 meant for APIs used from a class or an instance. An endpoint that has no
 `verify_with` of its own looks for one up the tree, as for the other options.
+`response.data` is `nil` when the body is empty: a rule that reads a key from
+it checks that first, where an answer without a body is possible.
 
 ## Handling errors
 
@@ -1512,6 +1521,7 @@ body, a credential or a query string: the body is on `error.response`.
 | Error | Raised when |
 | --- | --- |
 | `ApiRecipes::ResponseCodeNotAsExpected` | the response is not a success; has `response`, `path` and `expected_code` |
+| `ApiRecipes::UnreadableResponse` | `response.data` cannot read the body; has `response` and `path` |
 | `ApiRecipes::PathParamsMismatch` | an endpoint gets the wrong number of path parameters |
 | `ApiRecipes::InvalidPathParameter` | a path parameter is `nil`, empty, `.` or `..` |
 | `ApiRecipes::NoRouteExists` | `run` is called on an endpoint with `route: no` |
@@ -2128,7 +2138,8 @@ operation, as its verb does.
   `ApiNameClashError`, `ConfigurationError`, `CredentialOriginMismatch`,
   `InvalidCredential`, `InvalidPathParameter`, `InvalidUrl`, `InvalidVariable`,
   `MissingVariable`, `NoRouteExists`, `PathParamsMismatch`, `RecipeFileError`,
-  `ResponseCodeNotAsExpected` and `UnknownEndpoint`). If your application has a
+  `ResponseCodeNotAsExpected`, `UnknownEndpoint` and `UnreadableResponse`). If
+  your application has a
   class with one of these names, write it with a leading `::` inside the classes
   that include `ApiRecipes`, for example `::Response`. The internal classes of
   the gem are all under `ApiRecipes::Internals`, so they hide nothing else.
