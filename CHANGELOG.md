@@ -12,6 +12,22 @@
   no longer catches it.** An error of the network while the body arrives is
   raised as it is.
   `api_recipes upgrade` lists the change among those it cannot find.
+- `response.data` reads as JSON a type that ends in `+json`, like
+  `application/problem+json`, whether the server sends it or `mime_type` gives
+  it, unless the application gave http.rb a parser for that type. A JSON type
+  given with `mime_type` is read in any case of its letters.
+- `response.parse` is no longer the method of http.rb, whose error quotes the
+  body. It reads the body as `data` does, with the type it is given, a String
+  or a Symbol, and keeps nothing: `nil` for an empty body,
+  `ApiRecipes::UnreadableResponse` for one it cannot read. **A `rescue HTTP::Error` around `response.parse` no longer
+  catches it.** The method of http.rb is `response.original_response.parse`.
+- The error of `data` names a `Content-Type` that is not a type, like `json`,
+  without its parameters, instead of saying that there is none.
+- `response.inspect` shows the type of the response cut at 100 bytes, and
+  escaped when it is not made of the characters of a type. A response with no
+  `Content-Type` ends with its status.
+- `response.flush` returns the response of the gem, not the one of http.rb,
+  which holds the request.
 - `config.values` takes `credential_origins` next to the credential of an API:
   a list of whole origins, like `https://host:port`, that the credential may
   also be sent to, or `:any`. One credential can then follow a variable to the

@@ -95,7 +95,7 @@ describe 'api_recipes upgrade' do
     expect(list.join).to include('that is already encoded when it arrives', 'a / inside the value of a path parameter',
                                  'read from STDOUT', 'a bare rescue in a file that does not name the gem',
                                  'the message of a verify_with error', 'fill with private setters',
-                                 'a rescue of HTTP::Error or of JSON::ParserError around response.data',
+                                 'a rescue of HTTP::Error or of JSON::ParserError around response.data, around response.parse, around fill',
                                  'cookies set by a server during a redirect chain',
                                  'Endpoint#name, #params, #children, #api and Api#name, #configs, #object',
                                  'an object restored from a serialized form',

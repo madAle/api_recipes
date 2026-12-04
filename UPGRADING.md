@@ -391,6 +391,11 @@ no longer catches it. The same holds around `fill`, and around a `run` whose
 errors of http.rb. Code that reads a key of `data` after a call that can answer
 without a body gets `nil`: check `response.data.nil?` first.
 
+`response.parse` is no longer the method of http.rb. It reads the body as
+`data` does, with the type it is given: `nil` for an empty body,
+`ApiRecipes::UnreadableResponse` for one it cannot read. The method of http.rb
+is `response.original_response.parse`.
+
 ### `fill`
 
 `fill` calls only public writers. It used to call private ones, and it swallowed
@@ -424,7 +429,8 @@ top-level constant of yours with the same name. Inside the classes that include
   `auth: { type: 'query' }`.
 - `response.request` was removed, because the request holds the credentials that
   were sent. `response.uri` and the other readers stay, and the http.rb response
-  is still `response.original_response`.
+  is still `response.original_response`. `response.flush` returns the response of
+  the gem, not the one of http.rb.
 - `response.to_s` returns the body, as the http.rb response does. In 2.x it was
   the default text of the object.
 - A redirect to a host with non-ASCII characters needs the `addressable` gem;
