@@ -54,7 +54,8 @@ RSpec.describe 'constants of the ApiRecipes module' do
     out = run_ruby("require 'api_recipes'; require 'api_recipes/version'; puts ApiRecipes.constants.sort.join(' ')")
     errors = %w[ApiConfigIsNotAnHash ApiNameClashError ConfigurationError CredentialOriginMismatch Error
                 InvalidCredential InvalidPathParameter InvalidUrl InvalidVariable MissingVariable NoRouteExists
-                PathParamsMismatch RecipeFileError ResponseCodeNotAsExpected UnknownEndpoint]
+                PathParamsMismatch RecipeFileError ResponseCodeNotAsExpected UnknownEndpoint
+                UnreadableResponse]
     expected = errors + %w[Api Endpoint Response Configuration Internals VERSION]
     expect(out.split).to eq(expected.sort)
   end

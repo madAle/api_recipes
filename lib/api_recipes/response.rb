@@ -8,6 +8,11 @@ module ApiRecipes
     extend Forwardable
 
     KEY_PATTERN = /\A[a-z_][A-Za-z0-9_]*\z/
+    BLANK = /\A[ \t\r\n]*\z/
+    BLANK_BYTES = " \t\r\n".bytes.freeze
+    PLAIN_TYPE = /\A[\x20-\x7E]*\z/
+    TYPE_LIMIT = 100
+    TYPE_ADVICE = 'Set mime_type on the endpoint or on the api, or read response.body.to_s'
 
     attr_reader :original_response
 
@@ -19,8 +24,11 @@ module ApiRecipes
                    :cookies, :deconstruct, :flush, :headers, :mime_type, :parse, :proxy_headers,
                    :readpartial, :reason, :status, :to_a, :to_s, :to_str, :version
 
-    def initialize(http_response, mime_type: nil, success: nil, hidden_param: nil)
+    # path: the path of the request, for the error of data. Never the address,
+    # which can hold a credential in its query string.
+    def initialize(http_response, mime_type: nil, success: nil, hidden_param: nil, path: nil)
       @original_response = http_response
+      @path = path
       @mime_type = mime_type
       @success = success
       @hidden_param = hidden_param&.to_s
@@ -30,7 +38,7 @@ module ApiRecipes
     def data
       return @data if @parsed
 
-      @data = @original_response.parse(@mime_type)
+      @data = read_data
       @parsed = true
       @data
     end
@@ -78,6 +86,51 @@ module ApiRecipes
     def to_json(*) = raise(TypeError, 'an ApiRecipes::Response cannot be serialized: use response.data')
 
     private
+
+    # nil for an empty body, whatever its type. An error of http.rb about the
+    # body is not raised as it is, and is not kept as the cause: its message
+    # quotes the body.
+    def read_data
+      return nil if blank?(body_text)
+
+      @original_response.parse(@mime_type)
+    rescue HTTP::ParseError => e
+      raise unreadable(*parse_problem(e)), cause: nil
+    end
+
+    # An error of the network while the body arrives is let through.
+    def body_text
+      @original_response.body.to_s
+    rescue HTTP::StateError
+      raise unreadable('the body was already read in parts', 'Read data before readpartial'), cause: nil
+    end
+
+    # The first byte is looked at before the bytes are copied: a body that has
+    # something to read is not copied.
+    def blank?(text)
+      text.empty? || (BLANK_BYTES.include?(text.getbyte(0)) && BLANK.match?(text.b))
+    end
+
+    def parse_problem(error)
+      type = @mime_type || @original_response.mime_type
+      return ["the body is not valid #{shown_type(type)}", 'Read response.body.to_s'] unless
+        error.cause.is_a?(HTTP::UnsupportedMimeTypeError)
+      return ['it has a body and no content type', TYPE_ADVICE] if type.to_s.empty?
+
+      ["the content type #{shown_type(type)} has no parser", TYPE_ADVICE]
+    end
+
+    # The type is text of the server: only printable ASCII is shown as it is,
+    # and only its first characters.
+    def shown_type(type)
+      text = type.to_s
+      text = "#{text[0, TYPE_LIMIT]}..." if text.length > TYPE_LIMIT
+      PLAIN_TYPE.match?(text.b) ? "'#{text}'" : text.b.inspect
+    end
+
+    def unreadable(reason, advice)
+      UnreadableResponse.new(@path, self, reason, advice)
+    end
 
     def hidden_pair?(pair)
       name = pair.split('=', 2).first.to_s
