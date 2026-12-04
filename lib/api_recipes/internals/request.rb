@@ -285,7 +285,7 @@ module ApiRecipes
         mime_type = setting(:mime_type)
         hidden = auth[:type] == :query ? auth[:name] : nil
         success, expected, message = outcome(http_response, mime_type, hidden)
-        response = Response.new(http_response, mime_type: mime_type, success: success, hidden_param: hidden)
+        response = Response.new(http_response, mime_type: mime_type, success: success, hidden_param: hidden, path: @path)
         if !success && setting(:on_bad_code).to_s == 'raise'
           raise ResponseCodeNotAsExpected.new(@path, expected, response, message: message)
         end
@@ -298,7 +298,7 @@ module ApiRecipes
         verify_with = setting(:verify_with)
         owner = @context.owner
         if verify_with && owner.respond_to?(verify_with, true)
-          checked = Response.new(http_response, mime_type: mime_type, hidden_param: hidden)
+          checked = Response.new(http_response, mime_type: mime_type, hidden_param: hidden, path: @path)
           valid = owner.send(verify_with, checked) ? true : false
           return [valid, nil, "response for request on route '#{@path}' was not valid. Verified with #{verify_with}."]
         end

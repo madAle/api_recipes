@@ -116,12 +116,66 @@ describe 'Responses through the DSL' do
 
     it 'does not read a type that http.rb has no parser for, and so never reads YAML' do
       answer("--- !ruby/object:Gem::Installer\nlogin: a\n", headers: { 'Content-Type' => 'application/x-yaml' })
-      expect { ApiRecipes.svc.users.run.data }.to raise_error(HTTP::Error)
+      expect { ApiRecipes.svc.users.run.data }.to raise_error(ApiRecipes::UnreadableResponse)
     end
 
     it 'does not read YAML even when the type is forced with mime_type' do
       answer("--- !ruby/object:Gem::Installer\nlogin: a\n")
-      expect { ApiRecipes.svc.users.with(mime_type: 'application/x-yaml').run.data }.to raise_error(HTTP::Error)
+      expect { ApiRecipes.svc.users.with(mime_type: 'application/x-yaml').run.data }
+        .to raise_error(ApiRecipes::UnreadableResponse)
+    end
+
+    def unreadable(response)
+      response.data
+      nil
+    rescue ApiRecipes::UnreadableResponse => e
+      e
+    end
+
+    it 'says nothing of the body, of the query string or of the credential when it cannot read a body' do
+      stub_request(:get, "#{base_url}/users").with(query: { 'q' => 'QUERY-MARK' })
+                                             .to_return(status: 200, body: '{"token":BODY-MARK}', headers: json)
+      error = unreadable(ApiRecipes.svc.users(params: { q: 'QUERY-MARK' }).run)
+
+      expect(error.cause).to be_nil
+      [error.message, error.full_message, error.detailed_message, error.inspect].each do |shown|
+        expect(shown).not_to include('BODY-MARK')
+        expect(shown).not_to include('QUERY-MARK')
+        expect(shown).not_to include('SECRET')
+      end
+    end
+
+    it 'shows a content type sent by the server as text a terminal does not obey' do
+      answer('x', headers: { 'Content-Type' => "text/\e[31mplain" })
+      message = unreadable(ApiRecipes.svc.users.run).message
+      expect(message).not_to include("\e")
+      expect(message).to include('text/\e[31mplain')
+    end
+
+    it 'shows as it is only a content type made of the characters of a type' do
+      { "text/\u202Eplain" => '\xE2\x80\xAE', "text/\u009Bplain" => '\xC2\x9B',
+        "text/plain'. Set mime_type to 'evil" => %q("text/plain'. set mime_type to 'evil") }.each do |type, shown|
+        answer('x', headers: { 'Content-Type' => type })
+        message = unreadable(ApiRecipes.svc.users.run).message
+        expect(message).to be_ascii_only
+        expect(message).to include(shown)
+      end
+    end
+
+    it 'cuts the bytes of a long content type, before it escapes them' do
+      answer('x', headers: { 'Content-Type' => "text/#{"\u{1F600}" * 100}" })
+      expect(unreadable(ApiRecipes.svc.users.run).message.length).to be < 600
+
+      answer('x')
+      given = ApiRecipes.svc.users.with(mime_type: "text/#{"\u00E9" * 300}").run
+      expect(unreadable(given).message.length).to be < 600
+    end
+
+    it 'cuts a long content type sent by the server' do
+      answer('x', headers: { 'Content-Type' => "text/#{'a' * 300}" })
+      message = unreadable(ApiRecipes.svc.users.run).message
+      expect(message).to include("text/#{'a' * 95}...")
+      expect(message).not_to include('a' * 96)
     end
   end
 

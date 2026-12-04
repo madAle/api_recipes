@@ -122,6 +122,20 @@ module ApiRecipes
     end
   end
 
+  # Raised by Response#data for a body it cannot read. The message has the
+  # route, the status and the content type: never the body, which is on
+  # response.body.
+  class UnreadableResponse < Error
+    attr_reader :path, :response
+
+    def initialize(path, response, reason, advice)
+      @path = path
+      @response = response
+      route = path ? " on route '#{path}'" : ''
+      super("cannot read the data of the response#{route} (#{response.code}): #{reason}. #{advice}")
+    end
+  end
+
   class ApiConfigIsNotAnHash < Error
     def initialize(endpoint)
       message = "provided config for endpoint '#{endpoint}' must be an Hash"

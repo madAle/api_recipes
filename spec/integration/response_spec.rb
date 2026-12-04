@@ -48,9 +48,9 @@ describe ApiRecipes::Response do
   describe 'with a content type that is not JSON' do
     before { respond_with('{"id":1}', 'text/plain') }
 
-    it 'cannot parse data, but the body is available' do
+    it 'cannot read data, but the body is available' do
       response = configure.things.run
-      expect { response.data }.to raise_error(HTTP::Error)
+      expect { response.data }.to raise_error(ApiRecipes::UnreadableResponse)
       expect(response.body.to_s).to eq('{"id":1}')
     end
 
@@ -73,11 +73,168 @@ describe ApiRecipes::Response do
     end
   end
 
-  it 'cannot parse data when the body is empty' do
-    stub_request(:get, url).to_return(status: 204, body: '')
-    response = configure.things.run
-    expect { response.data }.to raise_error(HTTP::Error)
-    expect(response.body.to_s).to eq('')
+  describe '#data' do
+    let(:advice) { 'Set mime_type on the endpoint or on the api, or read response.body.to_s' }
+
+    def unreadable(response)
+      response.data
+      nil
+    rescue ApiRecipes::UnreadableResponse => e
+      e
+    end
+
+    it 'gives nil for an empty body' do
+      stub_request(:get, url).to_return(status: 204, body: '')
+      response = configure.things.run
+      expect(response.data).to be_nil
+      expect(response.body.to_s).to eq('')
+    end
+
+    it 'gives nil for an empty body that names a type' do
+      respond_with('', 'application/json')
+      expect(configure.things.run.data).to be_nil
+    end
+
+    it 'gives nil for an empty body when mime_type gives the type' do
+      stub_request(:get, url).to_return(status: 200, body: '')
+      expect(configure(mime_type: 'application/json').things.run.data).to be_nil
+    end
+
+    it 'gives nil for a body of spaces and line breaks' do
+      respond_with(" \r\n\t", 'application/json')
+      expect(configure.things.run.data).to be_nil
+    end
+
+    it 'gives nil for a HEAD request that names a type' do
+      stub_request(:head, url).to_return(status: 200, body: '', headers: { 'Content-Type' => 'application/json' })
+      expect(configure(verb: :head).things.run.data).to be_nil
+    end
+
+    it 'does not ask http.rb to parse an empty body, and reads it once' do
+      respond_with('', 'application/json')
+      response = configure.things.run
+      expect(response.original_response).not_to receive(:parse)
+      expect(response.original_response.body).to receive(:to_s).once.and_call_original
+      2.times { expect(response.data).to be_nil }
+    end
+
+    it 'raises UnreadableResponse for a body with no content type' do
+      stub_request(:get, url).to_return(status: 200, body: '{"id":1}')
+      response = configure.things.run
+      error = unreadable(response)
+      expect(error.message).to eq("cannot read the data of the response on route '/things' (200): " \
+                                  "it has a body and no content type. #{advice}")
+      expect(error.path).to eq('/things')
+      expect(error.response).to equal(response)
+      expect(error.cause).to be_nil
+      expect(error).to be_a(ApiRecipes::Error)
+      expect(error).not_to be_a(HTTP::Error)
+    end
+
+    it 'raises UnreadableResponse for a type that has no parser' do
+      respond_with('hello', 'text/plain; charset=utf-8')
+      response = configure.things.run
+      expect(unreadable(response).message).to eq("cannot read the data of the response on route '/things' (200): " \
+                                                 "the content type 'text/plain' has no parser. #{advice}")
+      expect(response.body.to_s).to eq('hello')
+    end
+
+    it 'names the type that mime_type gave when it has no parser' do
+      respond_with('a;b', 'application/json')
+      error = unreadable(configure(mime_type: 'text/csv').things.run)
+      expect(error.message).to include("(200): the content type 'text/csv' has no parser. ")
+    end
+
+    it 'raises UnreadableResponse for a body that is not valid JSON' do
+      respond_with('{"id":', 'application/json')
+      error = unreadable(configure.things.run)
+      expect(error.message).to eq("cannot read the data of the response on route '/things' (200): " \
+                                  "the body is not valid 'application/json'. Read response.body.to_s")
+      expect(error.cause).to be_nil
+    end
+
+    it 'raises UnreadableResponse for JSON bytes that are not valid text' do
+      ["\xFF\xFE{", " \xFF"].each do |bytes|
+        respond_with(bytes.dup.force_encoding('UTF-8'), 'application/json')
+        response = configure.things.run
+        expect(response.body.to_s.valid_encoding?).to eq(false)
+        expect(unreadable(response).message).to include("the body is not valid 'application/json'")
+      end
+    end
+
+    it 'reads JSON that begins with a line break' do
+      respond_with("\n{\"id\":1}", 'application/json')
+      expect(configure.things.run.data).to eq('id' => 1)
+    end
+
+    it 'names the route in the error that a verify_with gets from data' do
+      respond_with('{"id":', 'application/json')
+      configure(verify_with: :known?)
+      client = Class.new do
+        include ApiRecipes
+        api :svc
+
+        def known?(response) = response.data.key?('id')
+      end
+      expect { client.new.svc.things.run }
+        .to raise_error(ApiRecipes::UnreadableResponse, /\Acannot read the data of the response on route '\/things' \(200\)/)
+    end
+
+    it 'raises it again at every call' do
+      respond_with('{"id":', 'application/json')
+      response = configure.things.run
+      2.times { expect { response.data }.to raise_error(ApiRecipes::UnreadableResponse) }
+    end
+
+    it 'says that the body is no longer available when it was already read in parts' do
+      respond_with('{"id":1}', 'application/json')
+      response = configure.things.run
+      response.readpartial
+      expect(unreadable(response).message).to eq("cannot read the data of the response on route '/things' (200): " \
+                                                 'the body is no longer available: it was read in parts, or reading it failed. ' \
+                                                 'Read data before readpartial')
+    end
+
+    it 'lets a network error through while the body is read' do
+      respond_with('{"id":1}', 'application/json')
+      response = configure.things.run
+      allow(response.original_response.body).to receive(:to_s).and_raise(HTTP::TimeoutError, 'timed out')
+      expect { response.data }.to raise_error(HTTP::TimeoutError)
+    end
+
+    # The stream of the body fails, and http.rb itself refuses the next read.
+    it 'lets a network error through, then says that the body is no longer available' do
+      respond_with('{"id":1}', 'application/json')
+      response = configure.things.run
+      stream = response.original_response.body.instance_variable_get(:@stream)
+      allow(stream).to receive(:readpartial).and_raise(HTTP::ConnectionError, 'response body ended prematurely')
+
+      expect { response.data }.to raise_error(HTTP::ConnectionError)
+      expect(unreadable(response).message).to include('it was read in parts, or reading it failed')
+      expect { response.body.to_s }.to raise_error(HTTP::StateError)
+    end
+
+    it 'raises UnreadableResponse for the data of an error response that is not JSON' do
+      respond_with('<html>Bad Gateway</html>', 'text/html', 502)
+      failure = begin
+        configure.things.run
+      rescue ApiRecipes::ResponseCodeNotAsExpected => e
+        e
+      end
+      expect(unreadable(failure.response).message).to include("on route '/things' (502): the content type 'text/html' has no parser")
+    end
+
+    it 'gives nil to a verify_with that reads the data of an empty body' do
+      stub_request(:get, url).to_return(status: 204, body: '')
+      configure(verify_with: :no_data?)
+      client = Class.new do
+        include ApiRecipes
+        api :svc
+
+        def no_data?(response) = response.data.nil?
+      end
+      expect(client.new.svc.things.run.success?).to eq(true)
+    end
   end
 
   describe '#fill' do
@@ -111,6 +268,14 @@ describe ApiRecipes::Response do
       expect(yielded[0].login).to eq('octocat')
       expect(yielded[1]).to eq('login' => 'octocat')
       expect(yielded[2].code).to eq(200)
+    end
+
+    it 'gives nil and yields nil for an empty body' do
+      stub_request(:get, url).to_return(status: 204, body: '')
+      yielded = :nothing
+      filled = configure.things.run.fill(user_class.new) { |object, data, _status| yielded = [object, data] }
+      expect(filled).to be_nil
+      expect(yielded).to eq([nil, nil])
     end
 
     it 'lets an error raised by a setter through' do

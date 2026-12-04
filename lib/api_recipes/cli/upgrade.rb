@@ -101,6 +101,8 @@ module ApiRecipes
         'a bare rescue in a file that does not name the gem, around code that calls it somewhere else: it now catches the errors of the gem too',
         'the response body read from the message of a verify_with error: read it from error.response',
         'fill with private setters, or code that relies on swallowed errors: make the setters public, handle the errors',
+        'a rescue of HTTP::Error or of JSON::ParserError around response.data, around fill, or around a run whose verify_with ' \
+        'reads data: an empty body now gives nil, and a body that cannot be read raises ApiRecipes::UnreadableResponse',
         'cookies set by a server during a redirect chain: they are no longer carried to the next hop',
         'Endpoint#name, #params, #children, #api and Api#name, #configs, #object were removed: use definition (a search cannot tell them from other methods called like that)',
         'an object restored from a serialized form (Marshal, YAML) has no credential: assign it again',
