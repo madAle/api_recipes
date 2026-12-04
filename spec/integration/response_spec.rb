@@ -146,7 +146,7 @@ describe ApiRecipes::Response do
     end
 
     it 'reads as JSON a type that ends in +json' do
-      %w[application/problem+json application/vnd.api+json Application/HAL+JSON].each do |type|
+      %w[application/problem+json application/vnd.api+json Application/HAL+JSON application/vnd.x!#$&^_+json].each do |type|
         respond_with('{"id":1}', "#{type}; charset=utf-8")
         expect(configure.things.run.data).to eq('id' => 1)
       end
@@ -175,6 +175,8 @@ describe ApiRecipes::Response do
         expect(response.headers['Content-Type']).to eq(values)
         expect(unreadable(response).message).to include(' has no parser. ')
       end
+      respond_with('{"id":1}', %w[application/json application/json])
+      expect(unreadable(configure.things.run).message).to include('the content type "application/json, application/json" has no parser. ')
     end
 
     it 'leaves a +json type to the parser the application gave http.rb for it' do
@@ -184,6 +186,8 @@ describe ApiRecipes::Response do
       expect(configure.things.run.data).to eq('mine' => true)
       respond_with('{"id":1}', 'text/plain')
       expect(configure.things.run.parse(type)).to eq('mine' => true)
+      expect(configure.things.run.parse('Application/Vnd.Spec-Only+JSON')).to eq('mine' => true)
+      expect(configure(mime_type: :'Application/vnd.spec-only+json').things.run.data).to eq('mine' => true)
     ensure
       HTTP::MimeType.send(:adapters).delete(type)
     end
@@ -395,6 +399,7 @@ describe ApiRecipes::Response do
     it 'takes an empty type as no type' do
       respond_with('{"id":1}', 'application/json')
       expect(configure.things.run.parse('')).to eq('id' => 1)
+      expect(configure.things.run.parse(:'')).to eq('id' => 1)
     end
 
     it 'gives nil for an empty body' do
@@ -405,7 +410,12 @@ describe ApiRecipes::Response do
     it 'takes a String or a Symbol, and refuses anything else before it reads' do
       respond_with('{"id":1}', 'application/json')
       response = configure(mime_type: 'text/csv').things.run
-      [false, true, 42, [], {}, Object.new, BasicObject.new].each do |type|
+      liar = Class.new do
+        def to_str = ''
+
+        def ==(_other) = true
+      end.new
+      [false, true, 42, [], {}, Object.new, BasicObject.new, liar].each do |type|
         expect { response.parse(type) }.to raise_error(ArgumentError, 'the type given to parse must be a String or a Symbol')
       end
       expect { response.parse(nil) }.to raise_error(ApiRecipes::UnreadableResponse, /'text\/csv' has no parser/)
@@ -444,6 +454,11 @@ describe ApiRecipes::Response do
     expect(response).to respond_to(:code, :status, :headers, :body, :data, :fill, :success?)
     expect(response).not_to respond_to(:request)
     expect(response.inspect).to eq('#<ApiRecipes::Response 200 OK application/json>')
+  end
+
+  it 'shows in inspect a content type that is not a type, as the error of data names it' do
+    respond_with('{"id":1}', 'json; charset=utf-8')
+    expect(configure.things.run.inspect).to eq('#<ApiRecipes::Response 200 OK json>')
   end
 
   it 'shows no type in inspect when the response has none' do

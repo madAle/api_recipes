@@ -15,6 +15,8 @@ module ApiRecipes
     TYPE_ADVICE = 'Set mime_type on the endpoint or on the api, or read response.body.to_s'
     JSON_TYPE = 'application/json'
     JSON_SUFFIX = '+json'
+    # A type and a subtype in lower case, with the characters of RFC 6838.
+    TYPE_NAME = %r{\A[a-z0-9!\#$&^_.+-]+/[a-z0-9!\#$&^_.+-]+\z}
 
     attr_reader :original_response
 
@@ -50,8 +52,8 @@ module ApiRecipes
     # the body.
     def parse(type = nil)
       case type
-      when nil, '' then read(@mime_type)
-      when String, Symbol then read(type)
+      when NilClass then read(@mime_type)
+      when String, Symbol then read(type.empty? ? @mime_type : type)
       else raise ArgumentError, 'the type given to parse must be a String or a Symbol'
       end
     end
@@ -93,7 +95,7 @@ module ApiRecipes
 
     # The type is text of the server, shown as in the error of data.
     def inspect
-      type = @original_response.mime_type
+      type = server_type
       "#<#{[self.class.name, status, type && shown_type(type, quote: '')].compact.join(' ')}>"
     end
 
@@ -116,32 +118,42 @@ module ApiRecipes
     def read(given)
       return nil if blank?(body_text)
 
-      type = given || @original_response.mime_type
-      @original_response.parse(parser_type(type))
+      @original_response.parse(parser_type(given || @original_response.mime_type))
     rescue HTTP::ParseError => e
-      raise unreadable(*parse_problem(e, type)), cause: nil
+      raise unreadable(*parse_problem(e, given || server_type)), cause: nil
     end
 
     # JSON has one parser in http.rb, under one name: a JSON type that
     # http.rb has no parser for is read with that one. A parser that the
-    # application registered for the type is left to read it.
+    # application registered for the type, in lower case, is left to read it.
     def parser_type(type)
-      return type unless json?(type)
+      name = json_name(type)
+      return type unless name
 
-      HTTP::MimeType[type]
-      type
+      HTTP::MimeType[name]
+      name
     rescue HTTP::UnsupportedMimeTypeError
       JSON_TYPE
     end
 
-    # application/json, or a type with the +json suffix
-    # (application/problem+json), in any case: only text made of the
-    # characters of a type, which the two values of a repeated header are not.
-    def json?(type)
-      return false unless type.is_a?(String) || type.is_a?(Symbol)
+    # type in lower case when it is application/json or has the +json suffix
+    # (application/problem+json), nil otherwise: also for the text http.rb
+    # makes of a repeated header, which is not the name of a type.
+    def json_name(type)
+      return nil unless type.is_a?(String) || type.is_a?(Symbol)
 
       name = type.to_s.b.downcase
-      PLAIN_TYPE.match?(name) && (name == JSON_TYPE || name.end_with?(JSON_SUFFIX))
+      name if TYPE_NAME.match?(name) && (name == JSON_TYPE || name.end_with?(JSON_SUFFIX))
+    end
+
+    # The Content-Type of the response as the gem shows it: each value of the
+    # header without its parameters, in lower case. nil when there is none.
+    # http.rb gives a repeated header, and one with a slash in a parameter,
+    # as one text with the parameters in it.
+    def server_type
+      values = Array(@original_response.headers['Content-Type'])
+               .map { |value| value.to_s.b.split(';', 2).first.to_s.strip.downcase }.reject(&:empty?)
+      values.empty? ? nil : values.join(', ')
     end
 
     # An error of the network while the body arrives is let through. After
@@ -159,11 +171,8 @@ module ApiRecipes
       text.empty? || (BLANK_BYTES.include?(text.getbyte(0)) && BLANK.match?(text.b))
     end
 
-    # type is nil when the response has no type http.rb can read: then the
-    # header is named, when it has something in it, without its parameters.
+    # type is nil when the response names none.
     def parse_problem(error, type)
-      type ||= Array(@original_response.headers['Content-Type'])
-               .map { |value| value.to_s.split(';', 2).first.to_s.strip }.reject(&:empty?).join(', ')
       return ["the body is not valid #{shown_type(type)}", 'Read response.body.to_s'] unless
         error.cause.is_a?(HTTP::UnsupportedMimeTypeError)
       return ['it has a body and no content type', TYPE_ADVICE] if type.to_s.empty?

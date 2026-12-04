@@ -212,11 +212,14 @@ describe 'Responses through the DSL' do
     end
 
     it 'shows no parameter of a content type that is not a type' do
-      [['multipart; boundary=PARAM-MARK', "'multipart'"], [['json; a=PARAM-MARK', 'yaml;PARAM-MARK'], '"json, yaml"']].each do |value, shown|
+      [['multipart; boundary=PARAM-MARK', "'multipart'"], ['multipart; boundary=PARAM-MARK/x', "'multipart'"],
+       ['text/plain; boundary=PARAM-MARK', "'text/plain'"], [['json; a=PARAM-MARK', 'yaml;PARAM-MARK'], '"json, yaml"'],
+       [['json; a=PARAM-MARK', 'x/yaml; b=PARAM-MARK'], '"json, x/yaml"']].each do |value, shown|
         answer('x', headers: { 'Content-Type' => value })
-        message = unreadable(ApiRecipes.svc.users.run).message
+        response = ApiRecipes.svc.users.run
+        message = unreadable(response).message
         expect(message).to include("the content type #{shown} has no parser")
-        expect(message).not_to include('PARAM-MARK')
+        [message, response.inspect].each { |text| expect(text.downcase).not_to include('param-mark') }
       end
     end
 
