@@ -98,20 +98,25 @@ module ApiRecipes
             raise ConfigurationError.new(["values.#{shown}: is not the name of an api"]) unless shown == name.to_s && !shown.empty?
             raise ConfigurationError.new(["values.#{key}: is given twice"]) if levels.key?(key)
 
-            levels[key] = level_from(given, "values.#{key}")
+            levels[key] = level_from(given, "values.#{key}", origins: true)
           end.freeze
         end
 
         # The level that given describes: variables, and authorization or
-        # basic_auth. A credential given as nil means "send none".
-        def level_from(given, where)
+        # basic_auth. A credential given as nil means "send none". origins:
+        # true for the level of the application, the only one that takes
+        # credential_origins: the key is taken out here and is no option for
+        # the compiler, which refuses it wherever else it is written.
+        def level_from(given, where, origins: false)
           raise ConfigurationError.new(["#{where}: must be a Hash"]) unless given.is_a?(Hash)
 
           texts = given.keys.map(&:to_s)
-          # What is not one of the three names is not shown: a credential
+          names = VALUE_KEYS.map(&:to_s)
+          names += [Origins::KEY.to_s] if origins
+          # What is not one of these names is not shown: a credential
           # written in the wrong place would be.
-          unless (texts - VALUE_KEYS.map(&:to_s)).empty?
-            raise ConfigurationError.new(["#{where}: takes variables, authorization and basic_auth, and nothing else"])
+          unless (texts - names).empty?
+            raise ConfigurationError.new(["#{where}: takes #{names[0..-2].join(', ')} and #{names.last}, and nothing else"])
           end
           twice = texts.find { |text| texts.count(text) > 1 }
           raise ConfigurationError.new(["#{where}: #{twice} is given twice"]) if twice
@@ -121,9 +126,15 @@ module ApiRecipes
             raise ConfigurationError.new(["#{where}: takes authorization or basic_auth, not both"])
           end
 
-          resolved = Compiler.resolve_options(given, :with_api)
           kind = (names & %i[authorization basic_auth]).first
-          Level.new(credential: kind && Credential.from(kind, resolved[kind]), variables: resolved[:variables])
+          about_origins, given = given.partition { |key, _value| key.to_s == Origins::KEY.to_s }.map(&:to_h)
+          unless about_origins.values.first.nil? || kind
+            raise ConfigurationError.new(["#{where}: #{Origins::KEY} is given with authorization or basic_auth"])
+          end
+
+          resolved = Compiler.resolve_options(given, :with_api)
+          Level.new(credential: kind && Credential.from(kind, resolved[kind]), variables: resolved[:variables],
+                    origins: Origins.from(about_origins.values.first, where))
         rescue ConfigurationError => e
           raise e if e.errors.all? { |problem| problem.start_with?(where) }
 

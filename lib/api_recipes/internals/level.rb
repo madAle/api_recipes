@@ -4,7 +4,12 @@ module ApiRecipes
   module Internals
     # What was assigned to one api at one level: a credential (nil when never
     # assigned, Credential::NONE when removed on purpose) and variable values.
-    Level = Data.define(:credential, :variables) do
+    # origins is what credential_origins gave with the credential, see
+    # Origins: only the level of the application has it, and a level that is
+    # written, sealed or read back from a serialized form never does.
+    Level = Data.define(:credential, :variables, :origins) do
+      def initialize(credential:, variables:, origins: nil) = super
+
       def inspect = "#<ApiRecipes::Internals::Level credential=#{credential.inspect} variables=[FILTERED]>"
 
       def to_s = inspect

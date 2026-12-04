@@ -40,7 +40,7 @@ module TestApis
     @global_values ||= {}
     values.each do |name, given|
       kept = @global_values[name.to_sym] || {}
-      kept = kept.except(:authorization, :basic_auth) if given.key?(:authorization) || given.key?(:basic_auth)
+      kept = kept.except(:authorization, :basic_auth, :credential_origins) if given.key?(:authorization) || given.key?(:basic_auth)
       @global_values[name.to_sym] = kept.merge(given)
     end
     given = @global_values

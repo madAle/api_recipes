@@ -451,7 +451,8 @@ Sandbox.sandbox.with(variables: { tenant: 'acme' }).ping.url.to_s
 ```
 
 `config.values` holds, for each API, its `variables` and its credential
-(`authorization` or `basic_auth`, see [Authorization](#authorization)). A later
+(`authorization` or `basic_auth`, see [Authorization](#authorization)), and with
+the credential the other origins it may go to (`credential_origins`). A later
 `configure` that assigns `config.values` replaces them all; one that does not
 keeps them.
 
@@ -1674,6 +1675,37 @@ through it raises the same error instead of sending a credential of the levels
 to the old origin: ask `ApiRecipes` (or the class, or the object) for the API
 again. A `configure` that does not move the origin changes nothing for it.
 
+When one credential is meant for several origins, like the nodes of a cluster
+that a variable selects, say so where the application gives the credential,
+with `credential_origins` in `config.values`:
+
+```ruby
+ApiRecipes.configure do |config|
+  config.values = {
+    broker: {
+      basic_auth: { user: 'me', pass: 'secret' },
+      credential_origins: ['https://node2.example.com:15672', 'https://node3.example.com:15672']
+    }
+  }
+end
+```
+
+Each entry is a whole origin, `https://host` or `https://host:port`, and
+nothing else: no path, no user, no variable, no wildcard. An entry can also
+begin with `http://`: the credential then goes there in clear. The origin the
+credential was given for needs no entry. `credential_origins: :any` sends the
+credential wherever the request goes, plain `http` included. Use it only when
+the host, the port and the protocol that reach `with` and the variables never
+come from the data of a request: whoever chooses the destination receives the
+credential.
+
+`credential_origins` is taken only there, next to `authorization` or
+`basic_auth`. `api` in a class, `with`, a recipe and `apis_configs` refuse it,
+and it says nothing of a credential that a class or an object sets for itself.
+A redirect to another origin still drops the credential. An API kept in a
+variable across a `configure` that moves it sends the credential to its old
+origin when that origin is named, or with `:any`.
+
 The readers `authorization` and `basic_auth` return the nearest credential that
 was assigned. They do not apply that check: only a request does.
 
@@ -1991,8 +2023,10 @@ What ApiRecipes does:
   another finds it. A `configure` changes the descriptions and those values in
   one step.
 - **Credentials** are sent only to the origin they were set for, and a request
-  that would send one elsewhere raises. A value with a control character is
-  refused, so a credential cannot add a header.
+  that would send one elsewhere raises. Only the application names other
+  origins for the credential it gives, with `credential_origins` in
+  `config.values`. A value with a control character is refused, so a credential
+  cannot add a header.
 - **Redirects.** With `follow`, a redirect to another origin drops the
   credentials, the `Cookie` header and the credential query parameter. They are
   not sent again if the chain comes back.

@@ -19,8 +19,9 @@
 - `response.parse` is no longer the method of http.rb, whose error quotes the
   body. It reads the body as `data` does, with the type it is given, a String
   or a Symbol, and keeps nothing: `nil` for an empty body,
-  `ApiRecipes::UnreadableResponse` for one it cannot read. **A `rescue HTTP::Error` around `response.parse` no longer
-  catches it.** The method of http.rb is `response.original_response.parse`.
+  `ApiRecipes::UnreadableResponse` for one it cannot read. **A `rescue
+  HTTP::Error` around `response.parse` no longer catches it.** The method of
+  http.rb is `response.original_response.parse`.
 - The error of `data` names a `Content-Type` that is not a type, like `json`,
   without its parameters, instead of saying that there is none.
 - `response.inspect` shows the type of the response cut at 100 bytes, and
@@ -28,6 +29,13 @@
   `Content-Type` ends with its status.
 - `response.flush` returns the response of the gem, not the one of http.rb,
   which holds the request.
+- `config.values` takes `credential_origins` next to the credential of an API:
+  a list of whole origins, like `https://host:port`, that the credential may
+  also be sent to, or `:any`. One credential can then follow a variable to the
+  nodes of a cluster. Without it nothing changes: a credential goes only to the
+  origin it was given for. Nothing else takes it: not `api` in a class, not
+  `with`, not a recipe. The message of `ApiRecipes::CredentialOriginMismatch`
+  names it when the credential is the one of the application.
 
 ## Version 3.0.0.beta5
 
