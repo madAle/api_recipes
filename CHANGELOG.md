@@ -12,6 +12,19 @@
   no longer catches it.** An error of the network while the body arrives is
   raised as it is.
   `api_recipes upgrade` lists the change among those it cannot find.
+- `response.data` reads as JSON a type that ends in `+json`, like
+  `application/problem+json`, whether the server sends it or `mime_type` gives
+  it. A JSON type given with `mime_type` is read in any case of its letters.
+- `response.parse` is no longer the method of http.rb, whose error quotes the
+  body. It reads the body as `data` does, with the type it is given, and keeps
+  nothing: `nil` for an empty body, `ApiRecipes::UnreadableResponse` for one
+  it cannot read. **A `rescue HTTP::Error` around `response.parse` no longer
+  catches it.** The method of http.rb is `response.original_response.parse`.
+- The error of `data` names a `Content-Type` that is not a type, like `json`,
+  instead of saying that there is none.
+- `response.inspect` shows the `Content-Type` as the error of `data` does: cut
+  at 100 bytes, and escaped when it is not made of the characters of a type.
+  A response with no type ends with its status.
 
 ## Version 3.0.0.beta5
 

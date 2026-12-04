@@ -1367,8 +1367,9 @@ in a variable, and for an endpoint whose name is already a method (see
 
 ## Reading the response
 
-`run` returns an `ApiRecipes::Response`. It adds `data` and forwards everything
-else to the [http.rb response](https://github.com/httprb/http/wiki/Response-Handling):
+`run` returns an `ApiRecipes::Response`. It adds `data`, and has the status,
+the headers and the body of the
+[http.rb response](https://github.com/httprb/http/wiki/Response-Handling):
 
 ```ruby
 response = ApiRecipes.github.users.show('octocat').run
@@ -1381,7 +1382,8 @@ response.body.to_s                # => "{\"login\":\"octocat\", ...}"
 ```
 
 `data` parses the body according to the `Content-Type` of the response, with
-the parser of http.rb, which reads JSON. An empty body gives `nil`, whatever
+the parser of http.rb, which reads JSON. A type that ends in `+json`, like
+`application/problem+json`, is read as JSON. An empty body gives `nil`, whatever
 the status and the type: a `204 No Content` needs nothing special. A body of
 spaces and line breaks counts as empty. A JSON `null` gives `nil` too: read
 `response.body.to_s` to tell them apart.
@@ -1389,7 +1391,8 @@ spaces and line breaks counts as empty. A JSON `null` gives `nil` too: read
 When there is a body that `data` cannot read (no `Content-Type`, a type that is
 not JSON, JSON that is not valid) it raises `ApiRecipes::UnreadableResponse`.
 The error has `path` and `response`, and its message gives the status and the
-type, when there is one, never the body: read `error.response.body.to_s`.
+`Content-Type`, when there is one, never the body: read
+`error.response.body.to_s`.
 `fill`, and a `verify_with` method that reads `data`, raise it as well. If a
 server sends JSON with the wrong `Content-Type`, set
 `mime_type: application/json` on the endpoint or on the API.
@@ -1397,6 +1400,18 @@ server sends JSON with the wrong `Content-Type`, set
 `data` raises the same error when the body is no longer there, because it was
 read with `readpartial` or because reading it failed: then `body.to_s` raises
 `HTTP::StateError` too.
+
+`response.parse` reads the body as `data` does: `nil` for an empty body, the
+same error for one it cannot read. It takes a type, for one response that is
+to be read with another one, and it reads the body again at every call:
+
+```ruby
+response.parse                      # as data, read again
+response.parse('application/json')  # whatever the Content-Type and mime_type say
+```
+
+It is not the `parse` of http.rb, whose error quotes the body: that one is
+still `response.original_response.parse`.
 
 `response.success?` tells whether the response passed the rule of the endpoint
 (see the next section). It is the way to check a response when `on_bad_code` is
@@ -1527,7 +1542,7 @@ body, a credential or a query string: the body is on `error.response`.
 | Error | Raised when |
 | --- | --- |
 | `ApiRecipes::ResponseCodeNotAsExpected` | the response is not a success; has `response`, `path` and `expected_code` |
-| `ApiRecipes::UnreadableResponse` | `response.data` cannot read the body; has `response` and `path` |
+| `ApiRecipes::UnreadableResponse` | `response.data` or `response.parse` cannot read the body; has `response` and `path` |
 | `ApiRecipes::PathParamsMismatch` | an endpoint gets the wrong number of path parameters |
 | `ApiRecipes::InvalidPathParameter` | a path parameter is `nil`, empty, `.` or `..` |
 | `ApiRecipes::NoRouteExists` | `run` is called on an endpoint with `route: no` |
