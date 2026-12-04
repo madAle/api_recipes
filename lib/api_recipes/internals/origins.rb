@@ -14,7 +14,7 @@ module ApiRecipes
       # alphabet is taken for one of these.
       ENTRY = %r{\A(https?)://([A-Za-z0-9._-]+)(?::([0-9]{1,5}))?\z}i
       PORTS = (1..65_535)
-      WHOLE = "'https://host' or 'https://host:port', with https or http"
+      WHOLE = "'scheme://host' or 'scheme://host:port', with https or http as the scheme"
 
       class << self
         # nil, ANY, or a frozen list of origins written as a request writes
@@ -22,14 +22,14 @@ module ApiRecipes
         # shown: it can hold a user and a password.
         def from(value, where)
           return nil if value.nil?
-          return ANY if value == ANY
-          unless value.is_a?(Array) && !value.empty?
+          return ANY if ANY.equal?(value)
+          unless Array === value && !value.empty?
             raise ConfigurationError.new(["#{where}.#{KEY}: must be :any or a list of origins, each written as #{WHOLE}"])
           end
 
           value.each_with_index.map do |entry, index|
             written(entry) || raise(ConfigurationError.new(
-              ["#{where}.#{KEY}: entry #{index + 1} is not an origin written as #{WHOLE}, with nothing else"]
+              ["#{where}.#{KEY}: entry #{index + 1} is not an origin: write it as #{WHOLE}, and nothing else"]
             ))
           end.uniq.freeze
         end
@@ -45,11 +45,16 @@ module ApiRecipes
         private
 
         # entry as Context#address writes an origin: without the default
-        # port. nil when it is not a whole origin.
+        # port. nil when it is not a whole origin. What is checked is a copy
+        # that is a String and nothing more: an object of a subclass is not
+        # asked what it holds.
         def written(entry)
-          return nil unless entry.is_a?(String) && entry.ascii_only?
+          return nil unless String === entry
 
-          match = ENTRY.match(entry)
+          text = String.new(entry)
+          return nil unless text.ascii_only?
+
+          match = ENTRY.match(text)
           return nil unless match
 
           scheme = match[1].downcase

@@ -156,6 +156,15 @@ describe 'The origins a credential may go to' do
                ["https://\u{212A}example.test"], ["http\u{17F}://other.example.test"],
                ["https://other.example.test\u{FF0E}evil.test"], ['https://other.example.test'.encode('UTF-16LE')],
                ["https://other.example.test\xFF".dup.force_encoding('UTF-8')], ['https://other.example.test'.b + "\xC3\xA9".b]]
+    liar = Class.new(String) do
+      def ascii_only? = true
+
+      def valid_encoding? = true
+    end
+    always_equal = Class.new do
+      def ==(_other) = true
+    end
+    refused += [[liar.new("https://\u{212A}example.test")], [liar.new("http\u{17F}://other.example.test")], always_equal.new]
     refused.each do |origins|
       expect { shared(origins) }.to raise_error(ApiRecipes::ConfigurationError) { |error|
         expect(error.message).to include('values.svc.credential_origins')
@@ -164,7 +173,9 @@ describe 'The origins a credential may go to' do
       }, "accepted #{origins.inspect}"
     end
     expect { shared(['https://other.example.test', 'https://SECRET@evil.test']) }
-      .to raise_error(ApiRecipes::ConfigurationError, /entry 2 is not an origin/)
+      .to raise_error(ApiRecipes::ConfigurationError, /entry 2 is not an origin: write it as .* with https or http as the scheme, and nothing else/)
+    expect { shared('https://other.example.test') }
+      .to raise_error(ApiRecipes::ConfigurationError, /must be :any or a list of origins, each written as .* with https or http as the scheme/)
   end
 
   it 'keeps the values in force when a configure gives origins it refuses' do
