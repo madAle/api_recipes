@@ -154,8 +154,30 @@ describe ApiRecipes::Response do
     end
 
     it 'raises UnreadableResponse for JSON bytes that are not valid text' do
-      respond_with("\xFF\xFE{".b, 'application/json')
-      expect(unreadable(configure.things.run).message).to include("the body is not valid 'application/json'")
+      ["\xFF\xFE{", " \xFF"].each do |bytes|
+        respond_with(bytes.dup.force_encoding('UTF-8'), 'application/json')
+        response = configure.things.run
+        expect(response.body.to_s.valid_encoding?).to eq(false)
+        expect(unreadable(response).message).to include("the body is not valid 'application/json'")
+      end
+    end
+
+    it 'reads JSON that begins with a line break' do
+      respond_with("\n{\"id\":1}", 'application/json')
+      expect(configure.things.run.data).to eq('id' => 1)
+    end
+
+    it 'names the route in the error that a verify_with gets from data' do
+      respond_with('{"id":', 'application/json')
+      configure(verify_with: :known?)
+      client = Class.new do
+        include ApiRecipes
+        api :svc
+
+        def known?(response) = response.data.key?('id')
+      end
+      expect { client.new.svc.things.run }
+        .to raise_error(ApiRecipes::UnreadableResponse, /\Acannot read the data of the response on route '\/things' \(200\)/)
     end
 
     it 'raises it again at every call' do
@@ -164,12 +186,13 @@ describe ApiRecipes::Response do
       2.times { expect { response.data }.to raise_error(ApiRecipes::UnreadableResponse) }
     end
 
-    it 'says that the body was already read in parts' do
+    it 'says that the body is no longer available when it was already read in parts' do
       respond_with('{"id":1}', 'application/json')
       response = configure.things.run
       response.readpartial
       expect(unreadable(response).message).to eq("cannot read the data of the response on route '/things' (200): " \
-                                                 'the body was already read in parts. Read data before readpartial')
+                                                 'the body is no longer available: it was read in parts, or reading it failed. ' \
+                                                 'Read data before readpartial')
     end
 
     it 'lets a network error through while the body is read' do
@@ -177,6 +200,13 @@ describe ApiRecipes::Response do
       response = configure.things.run
       allow(response.original_response.body).to receive(:to_s).and_raise(HTTP::TimeoutError, 'timed out')
       expect { response.data }.to raise_error(HTTP::TimeoutError)
+    end
+
+    it 'says nothing of readpartial alone when data is read again after a network error' do
+      respond_with('{"id":1}', 'application/json')
+      response = configure.things.run
+      allow(response.original_response.body).to receive(:to_s).and_raise(HTTP::StateError, 'body is being streamed')
+      expect(unreadable(response).message).to include('it was read in parts, or reading it failed')
     end
 
     it 'raises UnreadableResponse for the data of an error response that is not JSON' do

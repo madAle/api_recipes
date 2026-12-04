@@ -134,7 +134,7 @@ describe 'Responses through the DSL' do
 
     it 'says nothing of the body, of the query string or of the credential when it cannot read a body' do
       stub_request(:get, "#{base_url}/users").with(query: { 'q' => 'QUERY-MARK' })
-                                             .to_return(status: 200, body: '{"token":"BODY-MARK", oops', headers: json)
+                                             .to_return(status: 200, body: '{"token":BODY-MARK}', headers: json)
       error = unreadable(ApiRecipes.svc.users(params: { q: 'QUERY-MARK' }).run)
 
       expect(error.cause).to be_nil
@@ -150,6 +150,21 @@ describe 'Responses through the DSL' do
       message = unreadable(ApiRecipes.svc.users.run).message
       expect(message).not_to include("\e")
       expect(message).to include('text/\e[31mplain')
+    end
+
+    it 'shows as it is only a content type made of the characters of a type' do
+      { "text/‮plain" => '\xE2\x80\xAE', "text/\u009Bplain" => '\xC2\x9B',
+        "text/plain'. Set mime_type to 'evil" => %q("text/plain'. set mime_type to 'evil") }.each do |type, shown|
+        answer('x', headers: { 'Content-Type' => type })
+        message = unreadable(ApiRecipes.svc.users.run).message
+        expect(message).to be_ascii_only
+        expect(message).to include(shown)
+      end
+    end
+
+    it 'cuts the bytes of a long content type, before it escapes them' do
+      answer('x', headers: { 'Content-Type' => "text/#{"\u{1F600}" * 100}" })
+      expect(unreadable(ApiRecipes.svc.users.run).message.length).to be < 600
     end
 
     it 'cuts a long content type sent by the server' do

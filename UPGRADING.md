@@ -380,9 +380,10 @@ end
 ```
 
 A `rescue HTTP::Error` or a `rescue JSON::ParserError` written around `data`
-no longer catches it. Timeouts and connection errors are still errors of
-http.rb. Code that reads a key of `data` after a call that can answer without a
-body gets `nil`: check `response.data.nil?` first.
+no longer catches it. The same holds around `fill`, and around a `run` whose
+`verify_with` method reads `data`. Timeouts and connection errors are still
+errors of http.rb. Code that reads a key of `data` after a call that can answer
+without a body gets `nil`: check `response.data.nil?` first.
 
 ### `fill`
 

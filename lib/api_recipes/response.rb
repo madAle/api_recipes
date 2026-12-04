@@ -10,7 +10,7 @@ module ApiRecipes
     KEY_PATTERN = /\A[a-z_][A-Za-z0-9_]*\z/
     BLANK = /\A[ \t\r\n]*\z/
     BLANK_BYTES = " \t\r\n".bytes.freeze
-    PLAIN_TYPE = /\A[\x20-\x7E]*\z/
+    PLAIN_TYPE = %r{\A[A-Za-z0-9._+/-]+\z}
     TYPE_LIMIT = 100
     TYPE_ADVICE = 'Set mime_type on the endpoint or on the api, or read response.body.to_s'
 
@@ -98,11 +98,13 @@ module ApiRecipes
       raise unreadable(*parse_problem(e)), cause: nil
     end
 
-    # An error of the network while the body arrives is let through.
+    # An error of the network while the body arrives is let through. After
+    # one, as after readpartial, http.rb no longer gives the body.
     def body_text
       @original_response.body.to_s
     rescue HTTP::StateError
-      raise unreadable('the body was already read in parts', 'Read data before readpartial'), cause: nil
+      raise unreadable('the body is no longer available: it was read in parts, or reading it failed',
+                       'Read data before readpartial'), cause: nil
     end
 
     # The first byte is looked at before the bytes are copied: a body that has
@@ -120,12 +122,12 @@ module ApiRecipes
       ["the content type #{shown_type(type)} has no parser", TYPE_ADVICE]
     end
 
-    # The type is text of the server: only printable ASCII is shown as it is,
-    # and only its first characters.
+    # The type is text of the server: only its first bytes are shown, as they
+    # are when they are the characters of a type, escaped otherwise.
     def shown_type(type)
-      text = type.to_s
-      text = "#{text[0, TYPE_LIMIT]}..." if text.length > TYPE_LIMIT
-      PLAIN_TYPE.match?(text.b) ? "'#{text}'" : text.b.inspect
+      bytes = type.to_s.b
+      bytes = "#{bytes[0, TYPE_LIMIT]}..." if bytes.bytesize > TYPE_LIMIT
+      PLAIN_TYPE.match?(bytes) ? "'#{bytes}'" : bytes.inspect
     end
 
     def unreadable(reason, advice)

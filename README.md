@@ -1382,15 +1382,18 @@ response.body.to_s                # => "{\"login\":\"octocat\", ...}"
 
 `data` parses the body according to the `Content-Type` of the response, with
 the parser of http.rb, which reads JSON. An empty body gives `nil`, whatever
-the status and the type: a `204 No Content` needs nothing special. A JSON
-`null` gives `nil` too, and `response.body.to_s.empty?` tells the two apart.
+the status and the type: a `204 No Content` needs nothing special. A body of
+spaces and line breaks counts as empty. A JSON `null` gives `nil` too: read
+`response.body.to_s` to tell them apart.
 
 When there is a body that `data` cannot read (no `Content-Type`, a type that is
 not JSON, JSON that is not valid) it raises `ApiRecipes::UnreadableResponse`.
-The error has `path` and `response`, and its message gives the status and the
-type, never the body: read `error.response.body.to_s`. If a server sends JSON
-with the wrong `Content-Type`, set `mime_type: application/json` on the
-endpoint or on the API.
+The error has `path` and `response`, and its message gives the status and,
+when the response names one, the type, never the body: read
+`error.response.body.to_s`. `fill`, and a `verify_with` method that reads
+`data`, raise it as well. If a server sends JSON with the wrong
+`Content-Type`, set `mime_type: application/json` on the endpoint or on the
+API.
 
 `response.success?` tells whether the response passed the rule of the endpoint
 (see the next section). It is the way to check a response when `on_bad_code` is
