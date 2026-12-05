@@ -14,7 +14,7 @@ stable line until `3.0.0` is final.
 | `3.0.0.beta3` | portable recipes and a command to install them; variables in paths, `default_params` and `resource`; options looked for up the tree; values of the application and of a class given at startup |
 | `3.0.0.beta4` | `upgrade` without arguments and `convert`, which moves an api of a project to a portable recipe, both with the code to paste; variables in the protocol, the port and the other options of a request |
 | `3.0.0.beta5` | an api is described by a portable recipe or by `apis_configs`, and nothing else: `apis_files_paths` and ERB removed, `convert` for a whole project; every `{name}` that a description uses is a variable; `upgrade` makes on a terminal the changes it is sure of |
-| `3.0.0.beta6` | `{*name}` variables of several segments, declared by recipe format 2, also from `convert`; `data` and `parse` that give `nil` for an empty body and read `+json`; `credential_origins` for the credential of the application |
+| `3.0.0.beta6` | `{*name}` variables of several segments, also from `convert`; `data` and `parse` that give `nil` for an empty body and read `+json`; `credential_origins` for the credential of the application |
 | `3.0.0` | all of the above, after real use |
 
 A part that is not mature when the others are ships marked as experimental
