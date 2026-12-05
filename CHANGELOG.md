@@ -53,6 +53,10 @@
   in the `base_url` or in the `path` of an endpoint, whether the file
   declares `word` or not, and reports it: 2.x sent it as text. In a header
   or a parameter it stays as it is.
+- `api_recipes convert` makes an `<%= ... %>` tag of the `base_url` or of the
+  `path` of an endpoint a `{*name}` variable, and the recipe then declares
+  `recipe.format: 2`: a value with slashes goes where 2.x sent it, instead
+  of being sent with `%2F`. Elsewhere a tag is still a `{name}`.
 - The warning about a path parameter that looks already percent-encoded says
   that it is encoded again, and what to do: give decoded a value that your
   code encoded, and as it is a value that the API gave in this form.

@@ -1081,7 +1081,9 @@ What the command does:
   number (`ENV.fetch('NAME', 'text')`, `ENV['NAME'] || 443`) becomes the
   default of the variable. A default that a tag gave to a variable the file
   declares is given by the application from now on. Only a variable with a
-  default is declared in the recipe.
+  default is declared in the recipe. In the `base_url` and in a `path` the
+  variable is a `{*name}`, since 2.x put the value of the tag there with its
+  slashes, and the recipe then declares `recipe.format: 2`.
 - **A word in braces stays text**, as 2.x sent it, unless the file declares a
   variable with that name: it is written `\{word}` in a `path` and in the
   `base_url`, and a header or a parameter that holds one is given by a

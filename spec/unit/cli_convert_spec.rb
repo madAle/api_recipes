@@ -139,16 +139,39 @@ describe 'api_recipes convert' do
       code, out, = run('convert', 'billing.yml.erb')
       expect(code).to eq(0)
       expect(recipe['host']).to eq('{billing_host}')
-      expect(recipe['base_url']).to eq('api/{base_url}')
+      expect(recipe['base_url']).to eq('api/{*base_url}')
       expect(recipe['default_headers']).to eq('Accept' => 'application/json', 'X-Tenant' => '{tenant}')
-      expect(recipe['endpoints']['invoices']['path']).to eq('/{tenant}/invoices')
+      expect(recipe['endpoints']['invoices']['path']).to eq('/{*tenant}/invoices')
+      expect(recipe['recipe']['format']).to eq(2)
       # A variable without a default needs no declaration: it is a variable
       # because the recipe uses it.
       expect(recipe['variables']).to eq('billing_host' => { 'default' => 'billing.example.test' }, 'billing_protocol' => { 'default' => 'http' },
                                         'billing_timeout' => { 'default' => '7' })
       expect(out).to include('host: the ERB tag is now the variable {billing_host}, with the default written in the tag',
-                             'base_url: the ERB tag is now the variable {base_url}',
-                             'default_headers.X-Tenant: the ERB tag is now the variable {tenant}')
+                             'base_url: the ERB tag is now the variable {*base_url}',
+                             'default_headers.X-Tenant: the ERB tag is now the variable {tenant}',
+                             'endpoints.invoices.path: the ERB tag is now the variable {*tenant}')
+    end
+
+    it 'sends a value with slashes where 2.x sent it' do
+      stub_request(:any, /billing\.example\.test/).to_return(status: 200, body: '{}')
+      write('billing.yml.erb', with_erb)
+      expect(run('convert', '--to', '.', 'billing.yml.erb').first).to eq(0)
+      configure_recipes(File.join(@dir, 'billing.recipe.yml'),
+                        values: { billing: { variables: { billing_port: 8080, base_url: 'v2/beta', tenant: 'acme/eu' } } })
+      ApiRecipes.billing.invoices.run
+      expect(WebMock).to have_requested(:get, 'http://billing.example.test:8080/api/v2/beta/acme/eu/invoices')
+        .with(headers: { 'X-Tenant' => 'acme/eu' })
+    end
+
+    it 'keeps format 1 when no tag is in the base_url or in a path' do
+      write('billing.yml.erb', with_erb.sub("api/<%= Rails.application.config.x.billing_version %>", 'api/v1')
+                                       .sub("/<%= ENV['TENANT'] %>/invoices", '/invoices'))
+      expect(run('convert', '--to', '.', 'billing.yml.erb').first).to eq(0)
+      expect(recipe['recipe']['format']).to eq(1)
+      expect(File.read('billing.recipe.yml')).not_to include('{*')
+      expect(recipe['host']).to eq('{billing_host}')
+      expect(recipe['default_headers']).to include('X-Tenant' => '{tenant}')
     end
 
     it 'becomes a variable in the protocol, in the port and in the other options of a request too' do

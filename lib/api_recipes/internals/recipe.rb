@@ -11,6 +11,8 @@ module ApiRecipes
       MAX_BYTES = 1_048_576
       SUFFIX = '.recipe.yml'
       FORMATS = [1, 2].freeze
+      # The format that knows {*name}.
+      SEGMENTS_FORMAT = 2
       NAME = /\A[a-z0-9_][a-z0-9_-]{0,63}\z/
       VERSION = /\A[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*\z/
       MAX_VERSION = 32
@@ -292,7 +294,7 @@ module ApiRecipes
         return [] unless recipe.is_a?(Hash) && [nil, 1].include?(recipe['format'])
         return [] unless segments_variable?(options['base_url']) || segments_in_paths?(options['endpoints'])
 
-        ['uses {*name} in its base_url or in the path of an endpoint: write recipe.format: 2, ' \
+        ["uses {*name} in its base_url or in the path of an endpoint: write recipe.format: #{SEGMENTS_FORMAT}, " \
          'so that an older api_recipes refuses it']
       end
 
