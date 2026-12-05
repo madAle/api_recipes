@@ -72,7 +72,7 @@ module ApiRecipes
         def address(fill = false)
           host = fill ? filled(@api.host) : @api.host
           base = @api.base_url.to_s
-          base = filled(base) if fill
+          base = filled(base, Internals::Template::PATH_VARIABLE) if fill
           path = "/#{base}".gsub(%r{/+}, '/').chomp('/')
           protocol = fill ? filled(@api.protocol.to_s) : @api.protocol
           port = fill && @api.port ? filled(@api.port.to_s) : @api.port
@@ -216,9 +216,11 @@ module ApiRecipes
           found
         end
 
-        def filled(text)
+        # The base_url reads {name} and {*name}, with PATH_VARIABLE; the rest
+        # reads {name} only. The name is the last group of both.
+        def filled(text, pattern = Internals::Template::VARIABLE)
           defaults = @api.variables.transform_values { |spec| spec[:default] }.compact
-          text.gsub(Internals::Template::VARIABLE) { defaults.fetch(Regexp.last_match(1).to_sym, Regexp.last_match(0)) }
+          text.gsub(pattern) { defaults.fetch(Regexp.last_match[-1].to_sym, Regexp.last_match(0)) }
         end
 
         # One line for each variable: its default, or that it must be set.
