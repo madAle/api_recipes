@@ -164,6 +164,20 @@ describe 'api_recipes convert' do
         .with(headers: { 'X-Tenant' => 'acme/eu' })
     end
 
+    it 'says, without its value, that the default of a tag in a path is not one that {*name} takes' do
+      ["/api/v1", 'api/', 'a//b', ''].each do |default|
+        FileUtils.rm_f('billing.recipe.yml')
+        write('billing.yml.erb', "billing:\n  host: billing.example.test\n  base_url: <%= ENV.fetch('API_PREFIX', '#{default}') %>\n" \
+                                 "  endpoints:\n    invoices:\n      path: /x/<%= ENV.fetch('DIR', 'a/b') %>\n")
+        code, out, = run('convert', '--to', '.', 'billing.yml.erb')
+        expect(code).to eq(0)
+        said = out.lines.grep(/is not a value that/).map(&:strip)
+        expect(said).to eq(['base_url: the default written in the tag is not a value that {*api_prefix} takes: one or more ' \
+                            'segments, with no slash at the start or at the end and no two in a row. Correct it in the recipe ' \
+                            'and in the code of the tag, which config.values gives']), default.inspect
+      end
+    end
+
     it 'keeps format 1 when no tag is in the base_url or in a path' do
       write('billing.yml.erb', with_erb.sub("api/<%= Rails.application.config.x.billing_version %>", 'api/v1')
                                        .sub("/<%= ENV['TENANT'] %>/invoices", '/invoices'))

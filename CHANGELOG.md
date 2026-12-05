@@ -55,8 +55,11 @@
   or a parameter it stays as it is.
 - `api_recipes convert` makes an `<%= ... %>` tag of the `base_url` or of the
   `path` of an endpoint a `{*name}` variable, and the recipe then declares
-  `recipe.format: 2`: a value with slashes goes where 2.x sent it, instead
-  of being sent with `%2F`. Elsewhere a tag is still a `{name}`.
+  `recipe.format: 2`: a value of one or more segments goes where 2.x sent
+  it, instead of being sent with `%2F`. A value that starts or ends with a
+  slash, has two in a row or is empty, which 2.x joined, raises
+  `ApiRecipes::InvalidVariable`; `convert` says so when the default written
+  in the tag is one. Elsewhere a tag is still a `{name}`.
 - The warning about a path parameter that looks already percent-encoded says
   that it is encoded again, and what to do: give decoded a value that your
   code encoded, and as it is a value that the API gave in this form.

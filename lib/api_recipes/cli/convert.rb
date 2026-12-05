@@ -429,10 +429,25 @@ module ApiRecipes
           variable = variable_for(tag, fallback, where, default: true)
           kept = @variables[variable].key?('default') ? ', with the default written in the tag' : ''
           @segments ||= star
-          written = "{#{'*' if star}#{variable}}"
-          @changes << "#{shown(where)}: the ERB tag is now the variable #{written}#{kept}"
-          written
+          as_variable = "{#{'*' if star}#{variable}}"
+          @changes << "#{shown(where)}: the ERB tag is now the variable #{as_variable}#{kept}"
+          refused_default(where, variable) if star
+          as_variable
         end
+      end
+
+      # 2.x joined the slashes of a value; a {*name} refuses a value that
+      # starts or ends with one, has two in a row or is empty. Said with the
+      # place and the name, never with the value.
+      def refused_default(where, variable)
+        spec = @variables[variable]
+        return unless spec.key?('default')
+
+        Internals::Template.segments(spec['default'], variable, @name)
+      rescue InvalidVariable
+        @changes << "#{shown(where)}: the default written in the tag is not a value that {*#{variable}} takes: one or more " \
+                    'segments, with no slash at the start or at the end and no two in a row. Correct it in the recipe ' \
+                    'and in the code of the tag, which config.values gives'
       end
 
       def variable_for(tag, fallback, where, default:)

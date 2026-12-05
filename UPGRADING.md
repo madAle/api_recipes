@@ -118,7 +118,9 @@ describes to a recipe in `config/api_recipes`, one after the other:
 - what an `<%= ... %>` tag gave becomes a variable of the recipe, and the code
   of the tag moves, as it is written, to `config.values` in the file that
   calls `ApiRecipes.configure`; in the `base_url` and in a `path` it is a
-  `{*name}`, which keeps the slashes of the value as 2.x did;
+  `{*name}`, which keeps the slashes inside the value as 2.x did, while a
+  value that starts or ends with a slash, has two in a row or is empty raises
+  `ApiRecipes::InvalidVariable`: set `API_PREFIX=api/v1`, not `/api/v1`;
 - `config.recipes_paths` is added, and `config.apis_files_paths` goes with the
   last description;
 - the old file is deleted, and every change is listed.
