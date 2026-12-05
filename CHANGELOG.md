@@ -1,4 +1,7 @@
-## Unreleased
+## Version 3.0.0.beta7
+
+The seventh pre-release of 3.0 has one format of portable recipes: a recipe
+that uses `{*name}` is of format 1, like every other.
 
 - A portable recipe that uses `{*name}` is of format 1, like every other
   recipe: format 2 is gone, and a recipe that declares it is refused as a
