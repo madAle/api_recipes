@@ -555,7 +555,6 @@ No segment of the value can be empty, `.` or `..`, so the value never climbs
 out of the path: `'a/../b'`, `'/a'` and `'a//b'` raise
 `ApiRecipes::InvalidVariable`. In a header or a parameter `{*name}` is text,
 a `host` refuses it, and `\{*name}` is text in a `path` and in a `base_url`.
-A portable recipe that uses `{*name}` declares `recipe.format: 2`.
 
 The value of a variable is a String, a Symbol or a number, and is kept as
 text. A value is checked for the place where it ends up. In a `host` it can contain
@@ -992,10 +991,7 @@ The rules, beyond those of every description:
   (`billing.recipe.yml`) are the same: lowercase letters, digits, `-` and `_`.
 - `recipe.name` and `recipe.version` are required. The version is text made of
   digits, letters and dots: write `'1.2'` between quotes. `format` is the
-  version of the format: 1, or none, for most recipes; 2 for a recipe that
-  uses a `{*name}` variable in its `base_url` or in the `path` of an endpoint,
-  so that a version of the gem that does not know `{*name}` refuses it.
-  `summary` and `homepage` are optional.
+  version of the format, today 1; `summary` and `homepage` are optional.
 - `host` is required. A variable can be the whole host, or stand before fixed
   text that starts with a dot: `{account}.billing.example.com` and
   `s3.{region}.example.com` are accepted, `api.example.{tld}` is not.
@@ -1083,11 +1079,11 @@ What the command does:
   declares is given by the application from now on. Only a variable with a
   default is declared in the recipe. In the `base_url` and in a `path` the
   variable is a `{*name}`, since 2.x put the value of the tag there with its
-  slashes, and the recipe then declares `recipe.format: 2`. A value of one or
-  more segments goes where 2.x sent it; one that starts or ends with a slash,
-  has two in a row or is empty, which 2.x joined, raises
-  `ApiRecipes::InvalidVariable` at the request: give it without those slashes.
-  The command says so when the default written in the tag is such a value.
+  slashes. A value of one or more segments goes where 2.x sent it; one that
+  starts or ends with a slash, has two in a row or is empty, which 2.x joined,
+  raises `ApiRecipes::InvalidVariable` at the request: give it without those
+  slashes. The command says so when the default written in the tag is such a
+  value.
 - **A word in braces stays text**, as 2.x sent it, unless the file declares a
   variable with that name: it is written `\{word}` in a `path` and in the
   `base_url`, and a header or a parameter that holds one is given by a

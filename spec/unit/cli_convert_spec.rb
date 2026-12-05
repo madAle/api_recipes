@@ -142,7 +142,7 @@ describe 'api_recipes convert' do
       expect(recipe['base_url']).to eq('api/{*base_url}')
       expect(recipe['default_headers']).to eq('Accept' => 'application/json', 'X-Tenant' => '{tenant}')
       expect(recipe['endpoints']['invoices']['path']).to eq('/{*tenant}/invoices')
-      expect(recipe['recipe']['format']).to eq(2)
+      expect(recipe['recipe']['format']).to eq(1)
       # A variable without a default needs no declaration: it is a variable
       # because the recipe uses it.
       expect(recipe['variables']).to eq('billing_host' => { 'default' => 'billing.example.test' }, 'billing_protocol' => { 'default' => 'http' },
@@ -178,11 +178,10 @@ describe 'api_recipes convert' do
       end
     end
 
-    it 'keeps format 1 when no tag is in the base_url or in a path' do
+    it 'writes no {*name} when no tag is in the base_url or in a path' do
       write('billing.yml.erb', with_erb.sub("api/<%= Rails.application.config.x.billing_version %>", 'api/v1')
                                        .sub("/<%= ENV['TENANT'] %>/invoices", '/invoices'))
       expect(run('convert', '--to', '.', 'billing.yml.erb').first).to eq(0)
-      expect(recipe['recipe']['format']).to eq(1)
       expect(File.read('billing.recipe.yml')).not_to include('{*')
       expect(recipe['host']).to eq('{billing_host}')
       expect(recipe['default_headers']).to include('X-Tenant' => '{tenant}')

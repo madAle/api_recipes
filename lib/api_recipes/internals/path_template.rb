@@ -31,25 +31,11 @@ module ApiRecipes
         raise ArgumentError, "placeholder '#{repeated}' is repeated in '#{string}'" if repeated
         @param_names = names.freeze
         @variable_names = @parts.select { |kind, _| VARIABLE_KINDS.include?(kind) }.map(&:last).uniq.freeze
-        @segments = @parts.any? { |kind, _| kind == :segments }
-      end
-
-      # True when string, read as a path, has a {*name}. A string that is not
-      # a valid path answers false: whoever compiles it reports why.
-      def self.segments_variable?(string)
-        parse(string.to_s).segments?
-      rescue ArgumentError
-        false
       end
 
       # param_names: the placeholders, which take an argument each, in order.
       # variable_names: the {variables} and {*variables} of the api, each once.
       attr_reader :param_names, :variable_names
-
-      # Whether the path has a {*name}, whose value spans several segments.
-      def segments?
-        @segments
-      end
 
       # The block, if given, is called with the name of a parameter, :slash when
       # its value (not a splat) contains '/' or :encoded when it contains a

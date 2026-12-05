@@ -1,3 +1,15 @@
+## Version 3.0.0.beta7
+
+The seventh pre-release of 3.0 has one format of portable recipes: a recipe
+that uses `{*name}` is of format 1, like every other.
+
+- A portable recipe that uses `{*name}` is of format 1, like every other
+  recipe: format 2 is gone, and a recipe that declares it is refused as a
+  format that this version does not know. `api_recipes convert` writes
+  format 1. A recipe of format 2 written for 3.0.0.beta6 needs `format: 1`,
+  or no `format`, and this version: 3.0.0.beta6 refuses a recipe of format 1
+  that uses `{*name}`.
+
 ## Version 3.0.0.beta6
 
 The sixth pre-release of 3.0 lets a recipe put its API under a prefix that

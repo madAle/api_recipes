@@ -77,7 +77,6 @@ module ApiRecipes
         @secret = []
         @given = {}
         @refs = {}
-        @segments = false
         name, options = api(parsed(plain(source)))
         @name = name
         declared = options['variables']
@@ -87,7 +86,7 @@ module ApiRecipes
         refuse('already has the key recipe: rename the file to NAME.recipe.yml and check it') if options.key?('recipe')
 
         body = api_options(options)
-        body = { 'recipe' => { 'name' => name, 'version' => @version, 'format' => @segments ? Internals::Recipe::SEGMENTS_FORMAT : Internals::Recipe::FORMATS.first } }.merge(body)
+        body = { 'recipe' => { 'name' => name, 'version' => @version, 'format' => Internals::Recipe::FORMATS.first } }.merge(body)
         # A variable that has no default needs no declaration: the recipe
         # uses it, and that makes it a variable that a value must be given to.
         written = @variables.reject { |_, spec| spec.empty? }
@@ -419,8 +418,7 @@ module ApiRecipes
 
       # A value where a recipe can have a variable.
       # star: in the base_url and in a path, where 2.x put the value of the
-      # tag as it was, slashes included: the variable spans several segments,
-      # and the recipe asks for the format that knows {*name}.
+      # tag as it was, slashes included: the variable spans several segments.
       def with_variables(value, where, fallback, star: false)
         return fixed(value, where) unless value.is_a?(String) && @token.match?(value)
 
@@ -428,7 +426,6 @@ module ApiRecipes
           tag = @tags[Regexp.last_match(1).to_i]
           variable = variable_for(tag, fallback, where, default: true)
           kept = @variables[variable].key?('default') ? ', with the default written in the tag' : ''
-          @segments ||= star
           as_variable = "{#{'*' if star}#{variable}}"
           @changes << "#{shown(where)}: the ERB tag is now the variable #{as_variable}#{kept}"
           refused_default(where, variable) if star
