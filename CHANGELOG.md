@@ -49,6 +49,10 @@
   an endpoint declares `recipe.format: 2`, so that an older version of the
   gem refuses it instead of sending `{*name}` as text. Format 1, or none,
   stays the format of every other recipe.
+- `api_recipes convert` writes `\{*word}` for a `{*word}` of a 2.x description
+  in the `base_url` or in the `path` of an endpoint, whether the file
+  declares `word` or not, and reports it: 2.x sent it as text. In a header
+  or a parameter it stays as it is.
 
 ## Version 3.0.0.beta5
 

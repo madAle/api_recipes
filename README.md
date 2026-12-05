@@ -1051,7 +1051,9 @@ What the command does:
 - **A word in braces stays text**, as 2.x sent it, unless the file declares a
   variable with that name: it is written `\{word}` in a `path` and in the
   `base_url`, and a header or a parameter that holds one is given by a
-  variable whose default is its text.
+  variable whose default is its text. With a star, `{*word}` is written
+  `\{*word}` in a `path` and in the `base_url` even when the file declares
+  `word`; in a header or a parameter it stays as it is.
 - **`--calls` writes beside each endpoint how it is called in Ruby**, as
   `show:   # .invoices.show(id)`, after the name of the API. The recipe is the
   same with or without them.

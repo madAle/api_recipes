@@ -95,7 +95,10 @@ configuration in place. Four things are worth knowing:
   `variables: { template: { default: '{id}' } }` with the header value
   `'{template}'`. Braces around anything else, such as a JSON value, are sent
   as they are. In a path, if you meant a value that changes at every call,
-  write a placeholder, `/items/:id`.
+  write a placeholder, `/items/:id`. In the `base_url` and in a `path`, a
+  word in braces with a star, `{*id}`, is a variable too, whose value spans
+  several segments: `api_recipes convert` writes `\{*id}`, whether the file
+  declares `id` or not.
 - A recipe that is missing, not valid YAML, not valid UTF-8 or not a recipe
   raises `ApiRecipes::RecipeFileError`, which names the file. A recipe is
   plain YAML: anchors, aliases, tags and the merge key are refused.
