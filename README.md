@@ -2049,11 +2049,14 @@ end
 
 What ApiRecipes does:
 
-- **Path parameters** are encoded one by one. A value cannot add a segment, a
-  query string or a fragment. `nil`, an empty value, `.` and `..` are refused.
+- **Path parameters** are encoded one by one. A value cannot add a query
+  string or a fragment, nor a segment unless the placeholder is a `*name`.
+  `nil`, an empty value, `.` and `..` are refused, and so is an empty, `.` or
+  `..` segment of a `*name`.
 - **Variables** are checked for the place where they end up: a host, a path, a
   header or a query parameter. In a path a value is one encoded segment, like a
-  path parameter.
+  path parameter, or, written `{*name}`, several encoded segments, none of them
+  empty, `.` or `..`.
 - **Parameters sent with every request** cannot take the place of the
   credential: with `auth.type: query`, `default_params` that name its parameter
   are refused, and the credential is always the only parameter with its name.

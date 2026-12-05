@@ -49,22 +49,30 @@ describe 'Values that try to change where a request goes' do
   describe 'a {*name} variable' do
     before do
       configure_test_apis(svc: { host: 'main.example.test', base_url: 'v1/{*root}', variables: { root: { default: 'a1' } },
-                                 endpoints: { users: nil } })
+                                 endpoints: { users: nil, files: { path: '/files/{*dir}' } } })
     end
 
-    { 'a%2F..%2Fx/y' => '/v1/a%252F..%252Fx/y/users', '?x=1/y' => '/v1/%3Fx%3D1/y/users',
-      '#f/y' => '/v1/%23f/y/users' }.each do |value, path|
-      it "keeps a {*name} variable on its segments: #{value.inspect}" do
-        ApiRecipes.svc.with(variables: { root: value }).users.run
-        expect(requested_hosts).to eq(['main.example.test'])
-        expect(WebMock).to have_requested(:get, "https://main.example.test#{path}")
+    # In the base_url, and in the path of an endpoint, which reaches the same
+    # rule by another way.
+    places = {
+      'the base_url' => [->(value) { ApiRecipes.svc.with(variables: { root: value }).users }, '/v1/%s/users'],
+      'a path' => [->(value) { ApiRecipes.svc.with(variables: { dir: value }).files }, '/v1/a1/files/%s']
+    }
+
+    places.each do |place, (chain, form)|
+      { 'a%2F..%2Fx/y' => 'a%252F..%252Fx/y', '?x=1/y' => '%3Fx%3D1/y', '#f/y' => '%23f/y' }.each do |value, sent|
+        it "keeps a {*name} variable of #{place} on its segments: #{value.inspect}" do
+          chain.call(value).run
+          expect(requested_hosts).to eq(['main.example.test'])
+          expect(WebMock).to have_requested(:get, "https://main.example.test#{format(form, sent)}")
+        end
       end
-    end
 
-    ['a/../../x', '//evil.test', '../x', 'a/.'].each do |value|
-      it "refuses a {*name} value that names no segment or a dot one: #{value.inspect}" do
-        expect { ApiRecipes.svc.with(variables: { root: value }).users.run }.to raise_error(ApiRecipes::InvalidVariable)
-        expect(WebMock).not_to have_requested(:any, /.*/)
+      ['a/../../x', '//evil.test', '../x', 'a/.'].each do |value|
+        it "refuses a {*name} value of #{place} that names no segment or a dot one: #{value.inspect}" do
+          expect { chain.call(value).run }.to raise_error(ApiRecipes::InvalidVariable)
+          expect(WebMock).not_to have_requested(:any, /.*/)
+        end
       end
     end
   end
