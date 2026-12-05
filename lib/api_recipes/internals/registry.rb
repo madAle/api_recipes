@@ -62,8 +62,8 @@ module ApiRecipes
                       "#{endpoint}: the value of '#{param}' contains '/' and is now sent as %2F. " \
                         "To span several segments use *#{param} in the path."
                     else
-                      "#{endpoint}: the value of '#{param}' looks already percent-encoded. " \
-                        'ApiRecipes now encodes path parameters itself.'
+                      "#{endpoint}: the value of '#{param}' looks already percent-encoded, and is encoded again. " \
+                        'If your code encoded it, give it decoded; if the API gave it in this form, give it as it is.'
                     end
           warn_once([endpoint, param, kind], message)
         end

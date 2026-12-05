@@ -1775,8 +1775,11 @@ become a method, when the configuration is loaded (see
 
 It also warns, once for each endpoint, when the value of a path parameter
 contains a `/` (it is sent as `%2F`) or looks already percent-encoded (it is
-encoded again). The warning names the endpoint and never the value.
-`config.upgrade_warnings = false` turns these two warnings off.
+encoded again). The warning names the endpoint and never the value. A value
+that your code encoded is given decoded; a value that the API gave already
+encoded, such as an id it returned in that form, is given as it is, and then
+the warning is expected. `config.upgrade_warnings = false` turns these two
+warnings off.
 
 ## Inspecting an API
 

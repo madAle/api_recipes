@@ -285,7 +285,8 @@ ApiRecipes.github.users.show('a/b').url.to_s
 
 - **Values you encoded yourself.** Remove the encoding (`ERB::Util.url_encode`,
   `CGI.escape`): `%2F` would be sent as `%252F`. The gem logs a warning, once for
-  each endpoint, when a value looks already encoded.
+  each endpoint, when a value looks already encoded. A value that the API gave
+  already encoded, such as an id it returned in that form, is given as it is.
 - **A `/` in a value** that was used to cover several segments is now `%2F`. Write
   the placeholder with a `*` instead: each segment is encoded and the slashes stay.
   The gem logs a warning, once for each endpoint, when a value contains a `/`.
