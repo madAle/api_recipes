@@ -187,34 +187,24 @@ RSpec.describe ApiRecipes::Internals::Recipe do
         .to eq(['recipe.version must be text: write it between quotes'])
     end
 
-    it 'takes format 1, 2 or none, and refuses any other' do
+    it 'takes format 1 or none, and refuses any other' do
       expect(problems(recipe_text('shop', recipe: { 'format' => 1 }))).to eq([])
-      expect(problems(recipe_text('shop', recipe: { 'format' => 2 }))).to eq([])
-      expect(problems(recipe_text('shop', recipe: { 'format' => 3 })))
-        .to eq(['recipe.format 3 is not known to this version of api_recipes (it knows 1 and 2): update the gem'])
+      [2, 3].each do |format|
+        expect(problems(recipe_text('shop', recipe: { 'format' => format })))
+          .to eq(["recipe.format #{format} is not known to this version of api_recipes (it knows 1): update the gem"])
+      end
       expect(problems(recipe_text('shop', recipe: { 'format' => '1' })).size).to eq(1)
     end
 
-    it 'asks for format 2 when the recipe uses {*name}' do
+    it 'takes {*name} in the base_url and in a path, with format 1 or none' do
       variables = { 'api_path' => { 'default' => 'api' }, 'dir' => nil }
-      asked = ['uses {*name} in its base_url or in the path of an endpoint: write recipe.format: 2, ' \
-               'so that an older api_recipes refuses it']
       in_base_url = { 'base_url' => '{*api_path}', 'variables' => variables }
       in_path = { 'variables' => variables,
                   'endpoints' => { 'orders' => { 'endpoints' => { 'files' => { 'path' => '/files/{*dir}' } } } } }
       [in_base_url, in_path].each do |options|
-        expect(problems(recipe_text('shop', options, recipe: { 'format' => 1 }))).to eq(asked), options.inspect
-        expect(problems(recipe_text('shop', options))).to eq(asked), options.inspect
-        expect(problems(recipe_text('shop', options, recipe: { 'format' => 2 }))).to eq([]), options.inspect
+        expect(problems(recipe_text('shop', options, recipe: { 'format' => 1 }))).to eq([]), options.inspect
+        expect(problems(recipe_text('shop', options))).to eq([]), options.inspect
       end
-      both = in_base_url.merge('endpoints' => in_path['endpoints'])
-      expect(problems(recipe_text('shop', both))).to eq(asked)
-    end
-
-    it 'does not ask for format 2 for an escaped brace' do
-      endpoints = { 'orders' => { 'path' => '/\{*x}' } }
-      expect(problems(recipe_text('shop', 'endpoints' => endpoints, recipe: { 'format' => 1 }))).to eq([])
-      expect(problems(recipe_text('shop', 'base_url' => 'v1/\{*x}', recipe: { 'format' => 1 }))).to eq([])
     end
 
     it 'checks the summary, the homepage and the other keys of recipe' do

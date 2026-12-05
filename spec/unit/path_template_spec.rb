@@ -171,14 +171,6 @@ describe ApiRecipes::Internals::PathTemplate do
         expect(described_class.parse('/\{*a}').variable_names).to eq([])
         expect(described_class.parse('/\{*a}').to_s).to eq('/%7B*a%7D')
       end
-
-      it 'says whether a path has a {*name}' do
-        expect(described_class.segments_variable?('{*a}/api')).to eq(true)
-        expect(described_class.segments_variable?('/x/{*a}')).to eq(true)
-        expect(described_class.segments_variable?('{a}/api')).to eq(false)
-        expect(described_class.segments_variable?('/\{*a}')).to eq(false)
-        expect(described_class.segments_variable?('/:a/:a')).to eq(false)
-      end
     end
   end
 end
