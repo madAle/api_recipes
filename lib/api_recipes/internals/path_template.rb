@@ -10,6 +10,7 @@ module ApiRecipes
       FIXED_KEPT = /\A(?:[A-Za-z0-9\-._~!$&'()*+,;=:@\/]|%\h\h)/
       UNRESERVED = /[A-Za-z0-9\-._~]/
       ENCODED_SEQUENCE = /%25\h\h/
+      VARIABLE_KINDS = %i[variable segments].freeze
 
       # Percent-encodes every byte outside letters, digits and -._~
       def self.escape(string)
@@ -29,12 +30,26 @@ module ApiRecipes
         repeated = names.find { |name| names.count(name) > 1 }
         raise ArgumentError, "placeholder '#{repeated}' is repeated in '#{string}'" if repeated
         @param_names = names.freeze
-        @variable_names = @parts.select { |kind, _| kind == :variable }.map(&:last).uniq.freeze
+        @variable_names = @parts.select { |kind, _| VARIABLE_KINDS.include?(kind) }.map(&:last).uniq.freeze
+        @segments = @parts.any? { |kind, _| kind == :segments }
+      end
+
+      # True when string, read as a path, has a {*name}. A string that is not
+      # a valid path answers false: whoever compiles it reports why.
+      def self.segments_variable?(string)
+        parse(string.to_s).segments?
+      rescue ArgumentError
+        false
       end
 
       # param_names: the placeholders, which take an argument each, in order.
-      # variable_names: the {variables} of the api, each once.
+      # variable_names: the {variables} and {*variables} of the api, each once.
       attr_reader :param_names, :variable_names
+
+      # Whether the path has a {*name}, whose value spans several segments.
+      def segments?
+        @segments
+      end
 
       # The block, if given, is called with the name of a parameter, :slash when
       # its value (not a splat) contains '/' or :encoded when it contains a
@@ -68,14 +83,15 @@ module ApiRecipes
             encoded = encode_splat(remaining.shift, content, endpoint)
             out << encoded
             yield content, :encoded, endpoint if block_given? && encoded.include?('%25') && encoded.match?(ENCODED_SEQUENCE)
-          when :variable
+          when :variable, :segments
             raise ArgumentError, 'a path with variables needs a context' if context.nil?
 
             variables ||= context.variables
             api = context.definition.name
             raise MissingVariable.new(api, content) unless variables.key?(content)
 
-            out << Template.segment(variables[content], content, api)
+            value = variables[content]
+            out << (kind == :segments ? Template.segments(value, content, api) : Template.segment(value, content, api))
           end
         end
         out
@@ -88,6 +104,7 @@ module ApiRecipes
           when :param then ":#{content}"
           when :splat then "*#{content}"
           when :variable then "{#{content}}"
+          when :segments then "{*#{content}}"
           end
         end.join
       end
@@ -107,9 +124,9 @@ module ApiRecipes
           elsif rest.start_with?('\\{')
             text << '%7B'
             index += 2
-          elsif (match = rest.match(/\A\{(#{NAME})\}/o))
+          elsif (match = rest.match(/\A\{(\*?)(#{NAME})\}/o))
             flush(parts, text)
-            parts << [:variable, match[1].to_sym]
+            parts << [match[1].empty? ? :variable : :segments, match[2].to_sym]
             index += match[0].length
           elsif (match = rest.match(/\A:(#{NAME})/o))
             flush(parts, text)

@@ -7,9 +7,15 @@ module ApiRecipes
     # How a value is checked depends on the position.
     class Template
       VARIABLE = /\{([A-Za-z_]\w*)\}/
+      # A variable whose value spans several segments: read in a base_url and
+      # in the path of an endpoint only. Elsewhere it is text.
+      SEGMENTS_VARIABLE = /\{\*([A-Za-z_]\w*)\}/
+      # What a base_url reads: {name} and {*name}.
+      PATH_VARIABLE = /\{(\*?)([A-Za-z_]\w*)\}/
       HOST_VALUE = /\A[A-Za-z0-9._-]+\z/
       CONTROL = /[\x00-\x1F\x7F]/
       POSITIONS = %i[host base_url header param].freeze
+      SEGMENTS_RULE = 'must be one or more segments, none of them empty, "." or ".."'
 
       # value as one segment of a path: what base_url and the path of an
       # endpoint do with the value of a variable.
@@ -22,12 +28,24 @@ module ApiRecipes
         PathTemplate.escape(text)
       end
 
+      # value as several segments of a path, for a {*name}: split on '/', each
+      # piece encoded as one segment, the slashes kept. A piece that is empty,
+      # "." or ".." raises, so the value never climbs or leaves the path.
+      def self.segments(value, name, api)
+        pieces = value.nil? ? [''] : value.to_s.split('/', -1)
+        pieces = [''] if pieces.empty?
+        raise InvalidVariable.new(api, name, SEGMENTS_RULE) if pieces.any? { |piece| ['', '.', '..'].include?(piece) }
+
+        pieces.map { |piece| PathTemplate.escape(piece) }.join('/')
+      end
+
       def initialize(string, position)
         raise ArgumentError, "unknown template position '#{position}'" unless POSITIONS.include?(position)
 
         @string = string.to_s.dup.freeze
         @position = position
-        @names = @string.scan(VARIABLE).flatten.map(&:to_sym).uniq.freeze
+        @names = (position == :base_url ? @string.scan(PATH_VARIABLE).map(&:last) : @string.scan(VARIABLE).flatten)
+                 .map(&:to_sym).uniq.freeze
         freeze
       end
 
@@ -51,6 +69,8 @@ module ApiRecipes
       end
 
       def expand(values, api:)
+        return expand_path(values, api) if @position == :base_url
+
         @string.gsub(VARIABLE) do
           name = Regexp.last_match(1).to_sym
           raise MissingVariable.new(api, name) unless values.key?(name)
@@ -61,6 +81,16 @@ module ApiRecipes
 
       private
 
+      def expand_path(values, api)
+        @string.gsub(PATH_VARIABLE) do
+          star = !Regexp.last_match(1).empty?
+          name = Regexp.last_match(2).to_sym
+          raise MissingVariable.new(api, name) unless values.key?(name)
+
+          star ? self.class.segments(values[name], name, api) : self.class.segment(values[name], name, api)
+        end
+      end
+
       def encode(value, name, api)
         text = value.to_s
         bytes = text.b
@@ -68,7 +98,6 @@ module ApiRecipes
         when :host
           reject(api, name, 'must contain only letters, digits, dots, hyphens and underscores') unless HOST_VALUE.match?(bytes)
           text
-        when :base_url then self.class.segment(value, name, api)
         # http.rb encodes the name and the value of a query parameter.
         when :param then text
         else

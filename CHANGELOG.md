@@ -36,6 +36,15 @@
   origin it was given for. Nothing else takes it: not `api` in a class, not
   `with`, not a recipe. The message of `ApiRecipes::CredentialOriginMismatch`
   names it when the credential is the one of the application.
+- A `{*name}` variable spans several segments of a path, in a `base_url` and
+  in the `path` of an endpoint: its value is split on `/`, each segment is
+  encoded and the slashes stay. A segment that is empty, `.` or `..` raises
+  `ApiRecipes::InvalidVariable`, so the value never climbs or leaves the
+  path. A recipe can then let the application move its API under a prefix:
+  with `base_url: '{*api_path}'` and the default `api`,
+  `variables: { api_path: 'rabbitmq/api' }` in `config.values` sends
+  `/rabbitmq/api/...`. In a host, a header or a parameter `{*name}` stays
+  text, and `\{*name}` is text everywhere.
 
 ## Version 3.0.0.beta5
 
