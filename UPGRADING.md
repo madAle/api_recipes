@@ -95,7 +95,10 @@ configuration in place. Four things are worth knowing:
   `variables: { template: { default: '{id}' } }` with the header value
   `'{template}'`. Braces around anything else, such as a JSON value, are sent
   as they are. In a path, if you meant a value that changes at every call,
-  write a placeholder, `/items/:id`.
+  write a placeholder, `/items/:id`. In the `base_url` and in a `path`, a
+  word in braces with a star, `{*id}`, is a variable too, whose value spans
+  several segments: `api_recipes convert` writes `\{*id}`, whether the file
+  declares `id` or not.
 - A recipe that is missing, not valid YAML, not valid UTF-8 or not a recipe
   raises `ApiRecipes::RecipeFileError`, which names the file. A recipe is
   plain YAML: anchors, aliases, tags and the merge key are refused.
@@ -114,7 +117,10 @@ describes to a recipe in `config/api_recipes`, one after the other:
 
 - what an `<%= ... %>` tag gave becomes a variable of the recipe, and the code
   of the tag moves, as it is written, to `config.values` in the file that
-  calls `ApiRecipes.configure`;
+  calls `ApiRecipes.configure`; in the `base_url` and in a `path` it is a
+  `{*name}`, which keeps the slashes inside the value as 2.x did, while a
+  value that starts or ends with a slash, has two in a row or is empty raises
+  `ApiRecipes::InvalidVariable`: set `API_PREFIX=api/v1`, not `/api/v1`;
 - `config.recipes_paths` is added, and `config.apis_files_paths` goes with the
   last description;
 - the old file is deleted, and every change is listed.
@@ -138,7 +144,8 @@ own raises:
 ```
 api 'github': the credential is bound to "https://api.github.com" but the request goes to
 "https://ent.example.test". Set the credential at the level that changes the destination,
-or set it to nil to send none
+or set it to nil to send none, or name that origin in credential_origins, next to the
+credential in config.values
 ```
 
 Give the credential where the class declares the API:
@@ -149,6 +156,10 @@ class EnterpriseClient
   api :github, host: 'ent.example.test', authorization: "Bearer #{ENV.fetch('ENTERPRISE_TOKEN')}"
 end
 ```
+
+When the credential of the application is meant for that origin too, name the
+origin with `credential_origins` in `config.values` instead (see
+"Authorization" in the README).
 
 ### Credentials are given when the application starts
 
@@ -277,7 +288,8 @@ ApiRecipes.github.users.show('a/b').url.to_s
 
 - **Values you encoded yourself.** Remove the encoding (`ERB::Util.url_encode`,
   `CGI.escape`): `%2F` would be sent as `%252F`. The gem logs a warning, once for
-  each endpoint, when a value looks already encoded.
+  each endpoint, when a value looks already encoded. A value that the API gave
+  already encoded, such as an id it returned in that form, is given as it is.
 - **A `/` in a value** that was used to cover several segments is now `%2F`. Write
   the placeholder with a `*` instead: each segment is encoded and the slashes stay.
   The gem logs a warning, once for each endpoint, when a value contains a `/`.
@@ -364,6 +376,33 @@ to the other host. Cookies that a server sets during a chain of redirects are no
 carried to the next hop any more (they were with http.rb 5). A page that sets a
 cookie and redirects to itself now ends in the redirect-loop error of http.rb.
 
+### `response.data` on an empty body, and on one it cannot read
+
+In 2.x `data` passed on whatever http.rb or the JSON parser raised, also for a
+response with no body. Now an empty body gives `nil`, and a body that cannot be
+read (no `Content-Type`, a type that is not JSON, JSON that is not valid) raises
+`ApiRecipes::UnreadableResponse`, whose message never contains the body. The
+body is still on the response:
+
+```ruby
+begin
+  response.data
+rescue ApiRecipes::UnreadableResponse => e
+  e.response.body.to_s
+end
+```
+
+A `rescue HTTP::Error` or a `rescue JSON::ParserError` written around `data`
+no longer catches it. The same holds around `fill`, and around a `run` whose
+`verify_with` method reads `data`. Timeouts and connection errors are still
+errors of http.rb. Code that reads a key of `data` after a call that can answer
+without a body gets `nil`: check `response.data.nil?` first.
+
+`response.parse` is no longer the method of http.rb. It reads the body as
+`data` does, with the type it is given: `nil` for an empty body,
+`ApiRecipes::UnreadableResponse` for one it cannot read. The method of http.rb
+is `response.original_response.parse`.
+
 ### `fill`
 
 `fill` calls only public writers. It used to call private ones, and it swallowed
@@ -379,7 +418,8 @@ classes. In 3.0 `Route` and `Settings` are gone, so a top-level `Route` or
 `Settings` of yours is found again. `Error`, `Internals`, `VERSION` and the new
 error classes (`ConfigurationError`, `CredentialOriginMismatch`,
 `InvalidCredential`, `InvalidPathParameter`, `InvalidUrl`, `InvalidVariable`,
-`MissingVariable`, `RecipeFileError`, `UnknownEndpoint`) are new, and hide a
+`MissingVariable`, `RecipeFileError`, `UnknownEndpoint`, `UnreadableResponse`)
+are new, and hide a
 top-level constant of yours with the same name. Inside the classes that include
 `ApiRecipes`, write it with a leading `::`, for example `::Error`. The
 [README](README.md#good-to-know) lists all the names.
@@ -396,7 +436,8 @@ top-level constant of yours with the same name. Inside the classes that include
   `auth: { type: 'query' }`.
 - `response.request` was removed, because the request holds the credentials that
   were sent. `response.uri` and the other readers stay, and the http.rb response
-  is still `response.original_response`.
+  is still `response.original_response`. `response.flush` returns the response of
+  the gem, not the one of http.rb.
 - `response.to_s` returns the body, as the http.rb response does. In 2.x it was
   the default text of the object.
 - A redirect to a host with non-ASCII characters needs the `addressable` gem;
@@ -470,7 +511,8 @@ You can adopt these when you are ready. The [README](README.md) describes each o
 
 - Path parameters are encoded, and `nil`, empty, `.` and `..` are refused.
 - Variables are checked where they end up: host, path or header.
-- A credential is sent only to the origin it was set for, and a value with a
+- A credential is sent only to the origin it was set for, or to one that the
+  application names for it with `credential_origins`, and a value with a
   control character is refused.
 - Redirects to another origin drop the credentials and cookies.
 - Logs, error messages of the gem and `inspect` never show a credential, a

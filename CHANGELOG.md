@@ -1,3 +1,77 @@
+## Version 3.0.0.beta6
+
+The sixth pre-release of 3.0 lets a recipe put its API under a prefix that
+the application gives, with a `{*name}` variable of several segments and
+recipe format 2, and `convert` uses it where 2.x put the value of a tag.
+`data` and `parse` give `nil` for an empty body, read a `+json` type as JSON
+and raise `ApiRecipes::UnreadableResponse` for a body they cannot read, and
+`credential_origins` lets the credential of the application go to other
+origins that the application names.
+
+- `response.data` gives `nil` for an empty body, whatever the status and the
+  `Content-Type`: a `204 No Content` no longer raises. A body that `data`
+  cannot read (no `Content-Type`, a type that http.rb has no parser for, JSON
+  that is not valid) raises the new `ApiRecipes::UnreadableResponse`, which
+  has `path` and `response`. Its message gives the status and the type, when
+  there is one, and never quotes the body as the error of http.rb did. A body
+  that is no longer there, read with `readpartial` or lost to a failed read,
+  raises it too. **It is not an `HTTP::Error`: a `rescue HTTP::Error` around
+  `data`, around `fill`, or around a `run` whose `verify_with` reads `data`
+  no longer catches it.** An error of the network while the body arrives is
+  raised as it is.
+  `api_recipes upgrade` lists the change among those it cannot find.
+- `response.data` reads as JSON a type that ends in `+json`, like
+  `application/problem+json`, whether the server sends it or `mime_type` gives
+  it, unless the application gave http.rb a parser for that type. A JSON type
+  given with `mime_type` is read in any case of its letters.
+- `response.parse` is no longer the method of http.rb, whose error quotes the
+  body. It reads the body as `data` does, with the type it is given, a String
+  or a Symbol, and keeps nothing: `nil` for an empty body,
+  `ApiRecipes::UnreadableResponse` for one it cannot read. **A `rescue
+  HTTP::Error` around `response.parse` no longer catches it.** The method of
+  http.rb is `response.original_response.parse`.
+- The error of `data` names a `Content-Type` that is not a type, like `json`,
+  without its parameters, instead of saying that there is none.
+- `response.inspect` shows the type of the response cut at 100 bytes, and
+  escaped when it is not made of the characters of a type. A response with no
+  `Content-Type` ends with its status.
+- `response.flush` returns the response of the gem, not the one of http.rb,
+  which holds the request.
+- `config.values` takes `credential_origins` next to the credential of an API:
+  a list of whole origins, like `https://host:port`, that the credential may
+  also be sent to, or `:any`. One credential can then follow a variable to the
+  nodes of a cluster. Without it nothing changes: a credential goes only to the
+  origin it was given for. Nothing else takes it: not `api` in a class, not
+  `with`, not a recipe. The message of `ApiRecipes::CredentialOriginMismatch`
+  names it when the credential is the one of the application.
+- A `{*name}` variable spans several segments of a path, in a `base_url` and
+  in the `path` of an endpoint: its value is split on `/`, each segment is
+  encoded and the slashes stay. A segment that is empty, `.` or `..` raises
+  `ApiRecipes::InvalidVariable`, so the value never climbs or leaves the
+  path. A recipe can then let the application move its API under a prefix:
+  with `base_url: '{*api_path}'` and the default `api`,
+  `variables: { api_path: 'rabbitmq/api' }` in `config.values` sends
+  `/rabbitmq/api/...`. In a header or a parameter `{*name}` stays text, a
+  host refuses it, and `\{*name}` is text in a path and in a `base_url`.
+- A portable recipe that uses `{*name}` in its `base_url` or in the `path` of
+  an endpoint declares `recipe.format: 2`, so that an older version of the
+  gem refuses it instead of sending `{*name}` as text. Format 1, or none,
+  stays the format of every other recipe.
+- `api_recipes convert` writes `\{*word}` for a `{*word}` of a 2.x description
+  in the `base_url` or in the `path` of an endpoint, whether the file
+  declares `word` or not, and reports it: 2.x sent it as text. In a header
+  or a parameter it stays as it is.
+- `api_recipes convert` makes an `<%= ... %>` tag of the `base_url` or of the
+  `path` of an endpoint a `{*name}` variable, and the recipe then declares
+  `recipe.format: 2`: a value of one or more segments goes where 2.x sent
+  it, instead of being sent with `%2F`. A value that starts or ends with a
+  slash, has two in a row or is empty, which 2.x joined, raises
+  `ApiRecipes::InvalidVariable`; `convert` says so when the default written
+  in the tag is one. Elsewhere a tag is still a `{name}`.
+- The warning about a path parameter that looks already percent-encoded says
+  that it is encoded again, and what to do: give decoded a value that your
+  code encoded, and as it is a value that the API gave in this form.
+
 ## Version 3.0.0.beta5
 
 The fifth pre-release of 3.0 describes every api with a portable recipe or

@@ -12,6 +12,21 @@ describe ApiRecipes::Internals::Template do
     expect(described_class.new('api.github.com', :host).static?).to eq(true)
   end
 
+  it 'expands {*name} in a base_url as segments' do
+    template = described_class.new('{*root}/v2', :base_url)
+    expect(template.names).to eq(%i[root])
+    expect(template.expand({ root: 'api/x' }, api: :shopify)).to eq('api/x/v2')
+    expect { template.expand({ root: 'api/../x' }, api: :shopify) }.to raise_error(ApiRecipes::InvalidVariable, /root/)
+  end
+
+  it 'keeps {*name} as text in a host, a header and a parameter' do
+    %i[host header param].each do |position|
+      expect(described_class.new('{*x}', position).names).to eq([])
+    end
+    expect(expand('{*x}', :header, {})).to eq('{*x}')
+    expect(expand('{*x}', :param, {})).to eq('{*x}')
+  end
+
   it 'fills a host' do
     expect(expand('{shop}.myshopify.com', :host, shop: 'acme')).to eq('acme.myshopify.com')
     expect(expand('{shop}.myshopify.com', :host, shop: 'a.b_c-1')).to eq('a.b_c-1.myshopify.com')

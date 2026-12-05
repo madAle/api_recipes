@@ -87,7 +87,7 @@ describe 'api_recipes upgrade, what it shows' do
                              "   🧩 \e[1;35mconfig\e[0m  \e[1mconfig/apis/billing.yml\e[0m\n      billing: unknown option 'hots'\n",
                              "💥 \e[1;31m5 findings\e[0m  \e[31m3 breaks\e[0m\e[2m · \e[0m\e[35m1 config\e[0m\e[2m · \e[0m\e[33m1 check\e[0m\n")
       expect(plain(out)).to include("      config.print_urls = true\n", "   1. Run `api_recipes convert`: it moves the description of the project")
-      expect(plain(out)).to include("   • #{ApiRecipes::CLI::Upgrade::SILENT_CHANGES[2]}\n", '🙈 What this command cannot find  12 changes')
+      expect(plain(out)).to include("   • #{ApiRecipes::CLI::Upgrade::SILENT_CHANGES[2]}\n", '🙈 What this command cannot find  13 changes')
     end
 
     it 'says in green that there is nothing to change' do

@@ -38,6 +38,13 @@ RSpec.describe ApiRecipes::CLI::Recipes::Summary do
     )
   end
 
+  it 'fills a {*name} default in the address' do
+    lines = summary('shop', 'protocol' => 'https', 'host' => 'localhost', 'port' => 15_671, 'base_url' => '{*api_path}',
+                            'variables' => { 'api_path' => { 'default' => 'api' } }, recipe: { 'format' => 2 }).lines
+    expect(lines).to include('  address:       https://localhost:15671/{*api_path}',
+                             '  with defaults: https://localhost:15671/api')
+  end
+
   it 'does not repeat the address when no variable has a default' do
     lines = summary('shop', 'host' => '{tenant}.example.test', 'variables' => { 'tenant' => nil }).lines
     expect(lines.grep(/with defaults/)).to eq([])

@@ -143,5 +143,42 @@ describe ApiRecipes::Internals::PathTemplate do
       expect(described_class.parse('/a/{1b}/{}/{b c}/{b').to_s).to eq('/a/%7B1b%7D/%7B%7D/%7Bb%20c%7D/%7Bb')
       expect(described_class.parse('/a/{1b}/{}/{b c}/{b').variable_names).to eq([])
     end
+
+    describe 'with a star, {*name}' do
+      it 'expands {*name} keeping its slashes and encoding each segment' do
+        expect(fill('/files/{*dir}/x', { dir: 'a b/c' })).to eq('/files/a%20b/c/x')
+        expect(fill('/files/{*dir}', { dir: 'x?y/z#w' })).to eq('/files/x%3Fy/z%23w')
+        expect(fill('/files/{*dir}', { dir: :one })).to eq('/files/one')
+        expect(fill('/files/{*dir}', { dir: 2 })).to eq('/files/2')
+      end
+
+      [nil, '', 'a//b', '/a', 'a/', '.', '..', 'a/../b', 'a/./b'].each do |value|
+        it "refuses the value #{value.inspect}, which names no segment or a dot one" do
+          expect { fill('/files/{*dir}', { dir: value }) }.to raise_error(ApiRecipes::InvalidVariable) { |error|
+            expect(error.message).to include("variable 'dir' of api 'shop'")
+            expect(error.message).not_to include(value.to_s) unless value.to_s.empty? || value.to_s.length < 3
+          }
+        end
+      end
+
+      it 'lists {*name} with the other variables and writes it back' do
+        template = described_class.parse('/{*a}/{b}/{*a}')
+        expect(template.variable_names).to eq(%i[a b])
+        expect(template.to_s).to eq('/{*a}/{b}/{*a}')
+      end
+
+      it 'keeps \{*name} as text' do
+        expect(described_class.parse('/\{*a}').variable_names).to eq([])
+        expect(described_class.parse('/\{*a}').to_s).to eq('/%7B*a%7D')
+      end
+
+      it 'says whether a path has a {*name}' do
+        expect(described_class.segments_variable?('{*a}/api')).to eq(true)
+        expect(described_class.segments_variable?('/x/{*a}')).to eq(true)
+        expect(described_class.segments_variable?('{a}/api')).to eq(false)
+        expect(described_class.segments_variable?('/\{*a}')).to eq(false)
+        expect(described_class.segments_variable?('/:a/:a')).to eq(false)
+      end
+    end
   end
 end

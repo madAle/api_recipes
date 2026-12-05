@@ -77,6 +77,7 @@ module ApiRecipes
         @secret = []
         @given = {}
         @refs = {}
+        @segments = false
         name, options = api(parsed(plain(source)))
         @name = name
         declared = options['variables']
@@ -86,7 +87,7 @@ module ApiRecipes
         refuse('already has the key recipe: rename the file to NAME.recipe.yml and check it') if options.key?('recipe')
 
         body = api_options(options)
-        body = { 'recipe' => { 'name' => name, 'version' => @version, 'format' => Internals::Recipe::FORMAT } }.merge(body)
+        body = { 'recipe' => { 'name' => name, 'version' => @version, 'format' => @segments ? Internals::Recipe::SEGMENTS_FORMAT : Internals::Recipe::FORMATS.first } }.merge(body)
         # A variable that has no default needs no declaration: the recipe
         # uses it, and that makes it a variable that a value must be given to.
         written = @variables.reject { |_, spec| spec.empty? }
@@ -267,7 +268,7 @@ module ApiRecipes
           when 'verify_with' then left_out(key, value)
           when 'variables' then out[key] = declared_variables(value)
           when 'host' then out[key] = with_variables(value, key, key)
-          when 'base_url' then out[key] = with_variables(as_text(value, key), key, key)
+          when 'base_url' then out[key] = with_variables(as_text(value, key), key, key, star: true)
           when *OPTION_KEYS then out[key] = option(value, key, key)
           when *SENT then out[key] = sent(value, key)
           when 'endpoints' then out[key] = endpoints(value, key)
@@ -308,7 +309,7 @@ module ApiRecipes
           here = "#{where}.#{key}"
           case key
           when 'verify_with' then left_out(here, value)
-          when 'path' then out[key] = with_variables(as_text(value, here), here, "#{name}_path")
+          when 'path' then out[key] = with_variables(as_text(value, here), here, "#{name}_path", star: true)
           when *OPTION_KEYS then out[key] = option(value, here, "#{name}_#{key}")
           when *SENT then out[key] = sent(value, here)
           when 'endpoints' then out[key] = endpoints(value, here)
@@ -351,12 +352,16 @@ module ApiRecipes
       # A word in braces that the file does not declare as a variable: 2.x
       # sent it as text, and 3.0 would read it as a variable. In a path and
       # in the base_url a backslash before the brace already keeps it text;
-      # a header and a parameter have no such escape.
-      TEXT_IN_BRACES = /(?<!\\)\{([A-Za-z_]\w*)\}/
+      # a header and a parameter have no such escape. With a star, {*word},
+      # it was text in every version before, declared or not: in a path and
+      # in the base_url 3.0 reads it as a variable of several segments.
+      TEXT_IN_BRACES = /(?<!\\)\{(\*?)([A-Za-z_]\w*)\}/
 
       def text_in_braces?(value, escaped: true)
-        pattern = escaped ? TEXT_IN_BRACES : Internals::Template::VARIABLE
-        value.is_a?(String) && value.scan(pattern).flatten.any? { |name| @origins[name] != :declared }
+        return false unless value.is_a?(String)
+        return value.scan(Internals::Template::VARIABLE).flatten.any? { |name| @origins[name] != :declared } unless escaped
+
+        value.scan(TEXT_IN_BRACES).any? { |star, name| !star.empty? || @origins[name] != :declared }
       end
 
       # In a path and in the base_url a brace is kept as text with a backslash.
@@ -364,11 +369,12 @@ module ApiRecipes
         return value unless text_in_braces?(value)
 
         value.gsub(TEXT_IN_BRACES) do
-          name = Regexp.last_match(1)
-          next Regexp.last_match(0) if @origins[name] == :declared
+          star, name = Regexp.last_match.captures
+          next Regexp.last_match(0) if star.empty? && @origins[name] == :declared
 
-          @changes << "#{shown(where)}: {#{shown(name)}} was text in 2.x and would be a variable: it is written \\{#{shown(name)}}"
-          "\\{#{name}}"
+          word = "{#{star}#{shown(name)}}"
+          @changes << "#{shown(where)}: #{word} was text in 2.x and would be a variable: it is written \\#{word}"
+          "\\{#{star}#{name}}"
         end
       end
 
@@ -412,16 +418,36 @@ module ApiRecipes
       end
 
       # A value where a recipe can have a variable.
-      def with_variables(value, where, fallback)
+      # star: in the base_url and in a path, where 2.x put the value of the
+      # tag as it was, slashes included: the variable spans several segments,
+      # and the recipe asks for the format that knows {*name}.
+      def with_variables(value, where, fallback, star: false)
         return fixed(value, where) unless value.is_a?(String) && @token.match?(value)
 
         value.gsub(@token) do
           tag = @tags[Regexp.last_match(1).to_i]
           variable = variable_for(tag, fallback, where, default: true)
           kept = @variables[variable].key?('default') ? ', with the default written in the tag' : ''
-          @changes << "#{shown(where)}: the ERB tag is now the variable {#{variable}}#{kept}"
-          "{#{variable}}"
+          @segments ||= star
+          as_variable = "{#{'*' if star}#{variable}}"
+          @changes << "#{shown(where)}: the ERB tag is now the variable #{as_variable}#{kept}"
+          refused_default(where, variable) if star
+          as_variable
         end
+      end
+
+      # 2.x joined the slashes of a value; a {*name} refuses a value that
+      # starts or ends with one, has two in a row or is empty. Said with the
+      # place and the name, never with the value.
+      def refused_default(where, variable)
+        spec = @variables[variable]
+        return unless spec.key?('default')
+
+        Internals::Template.segments(spec['default'], variable, @name)
+      rescue InvalidVariable
+        @changes << "#{shown(where)}: the default written in the tag is not a value that {*#{variable}} takes: one or more " \
+                    'segments, with no slash at the start or at the end and no two in a row. Correct it in the recipe ' \
+                    'and in the code of the tag, which config.values gives'
       end
 
       def variable_for(tag, fallback, where, default:)

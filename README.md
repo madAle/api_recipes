@@ -220,7 +220,8 @@ stay in the path is written `\:`.
 
 A `{name}` in a path is a [variable](#variables): a value given once, to a
 chain, an object, a class or the whole application, where a `:name` is an
-argument of each call.
+argument of each call. A `{*name}` is the variable form of `*name`: its value
+can be several segments.
 
 ### Endpoints that only group others
 
@@ -294,7 +295,8 @@ ApiRecipes.billing.invoices.show(42).url.to_s
 
 `host` is a plain host name: no scheme, port, path or spaces. Use `protocol` and
 `port` for those. A `base_url` cannot contain a `:name` or `*name` placeholder;
-for a value that changes, use a [variable](#variables).
+for a value that changes, use a [variable](#variables), and `{*name}` for a
+value of several segments, such as a prefix.
 
 All options are listed in the [options reference](#options-reference).
 
@@ -451,7 +453,8 @@ Sandbox.sandbox.with(variables: { tenant: 'acme' }).ping.url.to_s
 ```
 
 `config.values` holds, for each API, its `variables` and its credential
-(`authorization` or `basic_auth`, see [Authorization](#authorization)). A later
+(`authorization` or `basic_auth`, see [Authorization](#authorization)), and with
+the credential the other origins it may go to (`credential_origins`). A later
 `configure` that assigns `config.values` replaces them all; one that does not
 keeps them.
 
@@ -522,11 +525,43 @@ an option as it is written. What decides the shape of the tree is read when
 the configuration is loaded and takes no variable: `endpoints`, `resource`,
 `route`, the names, `verify_with` and `auth`.
 
+A variable written with a star, `{*name}`, in a `base_url` or in a `path`
+takes a value of several segments, as a `*name` placeholder does: the value is
+split on `/`, each segment is encoded and the slashes stay. It lets an
+application move an API under a prefix:
+
+```yaml
+rabbitmq:
+  variables:
+    api_path:
+      default: api
+  protocol: http
+  host: localhost
+  port: 15672
+  base_url: '{*api_path}'
+  endpoints:
+    overview:
+```
+
+```ruby
+ApiRecipes.rabbitmq.overview.url.to_s
+# => "http://localhost:15672/api/overview"
+
+ApiRecipes.rabbitmq.with(variables: { api_path: 'rabbitmq/api' }).overview.url.to_s
+# => "http://localhost:15672/rabbitmq/api/overview"
+```
+
+No segment of the value can be empty, `.` or `..`, so the value never climbs
+out of the path: `'a/../b'`, `'/a'` and `'a//b'` raise
+`ApiRecipes::InvalidVariable`. In a header or a parameter `{*name}` is text,
+a `host` refuses it, and `\{*name}` is text in a `path` and in a `base_url`.
+A portable recipe that uses `{*name}` declares `recipe.format: 2`.
+
 The value of a variable is a String, a Symbol or a number, and is kept as
 text. A value is checked for the place where it ends up. In a `host` it can contain
 only letters, digits, dots, hyphens and underscores. In a `base_url` and in a
 `path` it is encoded like a path parameter, and it cannot be empty, `.` or
-`..`. In a header it cannot contain a line break or another control character.
+`..`; in a `{*name}` it is encoded like the value of a `*name` placeholder. In a header it cannot contain a line break or another control character.
 In a parameter it is encoded like every value of a query string. Anything else
 raises `ApiRecipes::InvalidVariable`.
 A word in braces that is not a variable is written `\{word}` in a path and in
@@ -957,7 +992,10 @@ The rules, beyond those of every description:
   (`billing.recipe.yml`) are the same: lowercase letters, digits, `-` and `_`.
 - `recipe.name` and `recipe.version` are required. The version is text made of
   digits, letters and dots: write `'1.2'` between quotes. `format` is the
-  version of the format, today 1; `summary` and `homepage` are optional.
+  version of the format: 1, or none, for most recipes; 2 for a recipe that
+  uses a `{*name}` variable in its `base_url` or in the `path` of an endpoint,
+  so that a version of the gem that does not know `{*name}` refuses it.
+  `summary` and `homepage` are optional.
 - `host` is required. A variable can be the whole host, or stand before fixed
   text that starts with a dot: `{account}.billing.example.com` and
   `s3.{region}.example.com` are accepted, `api.example.{tld}` is not.
@@ -1043,11 +1081,19 @@ What the command does:
   number (`ENV.fetch('NAME', 'text')`, `ENV['NAME'] || 443`) becomes the
   default of the variable. A default that a tag gave to a variable the file
   declares is given by the application from now on. Only a variable with a
-  default is declared in the recipe.
+  default is declared in the recipe. In the `base_url` and in a `path` the
+  variable is a `{*name}`, since 2.x put the value of the tag there with its
+  slashes, and the recipe then declares `recipe.format: 2`. A value of one or
+  more segments goes where 2.x sent it; one that starts or ends with a slash,
+  has two in a row or is empty, which 2.x joined, raises
+  `ApiRecipes::InvalidVariable` at the request: give it without those slashes.
+  The command says so when the default written in the tag is such a value.
 - **A word in braces stays text**, as 2.x sent it, unless the file declares a
   variable with that name: it is written `\{word}` in a `path` and in the
   `base_url`, and a header or a parameter that holds one is given by a
-  variable whose default is its text.
+  variable whose default is its text. With a star, `{*word}` is written
+  `\{*word}` in a `path` and in the `base_url` even when the file declares
+  `word`; in a header or a parameter it stays as it is.
 - **`--calls` writes beside each endpoint how it is called in Ruby**, as
   `show:   # .invoices.show(id)`, after the name of the API. The recipe is the
   same with or without them.
@@ -1162,7 +1208,7 @@ ApiRecipes[:github].users.run
 
 ```ruby
 ApiRecipes.apis.inspect
-# => "[:github, :billing, :shopify]"
+# => "[:github, :billing, :shopify, :rabbitmq]"
 ```
 
 ### In your classes
@@ -1367,8 +1413,9 @@ in a variable, and for an endpoint whose name is already a method (see
 
 ## Reading the response
 
-`run` returns an `ApiRecipes::Response`. It adds `data` and forwards everything
-else to the [http.rb response](https://github.com/httprb/http/wiki/Response-Handling):
+`run` returns an `ApiRecipes::Response`. It adds `data`, and has the status,
+the headers and the body of the
+[http.rb response](https://github.com/httprb/http/wiki/Response-Handling):
 
 ```ruby
 response = ApiRecipes.github.users.show('octocat').run
@@ -1380,10 +1427,38 @@ response.headers['Content-Type']  # => "application/json; charset=utf-8"
 response.body.to_s                # => "{\"login\":\"octocat\", ...}"
 ```
 
-`data` parses the body according to the `Content-Type` of the response. For
-anything that is not JSON, or for an empty body, it raises `HTTP::Error`: read
-`response.body.to_s` instead. If a server sends JSON with the wrong
-`Content-Type`, set `mime_type: application/json` on the endpoint or on the API.
+`data` parses the body according to the `Content-Type` of the response, with
+the parser of http.rb, which reads JSON. A type that ends in `+json`, like
+`application/problem+json`, is read as JSON too, unless your application gave
+http.rb a parser for it. An empty body gives `nil`, whatever
+the status and the type: a `204 No Content` needs nothing special. A body of
+spaces and line breaks counts as empty. A JSON `null` gives `nil` too: read
+`response.body.to_s` to tell them apart.
+
+When there is a body that `data` cannot read (no `Content-Type`, a type that is
+not JSON, JSON that is not valid) it raises `ApiRecipes::UnreadableResponse`.
+The error has `path` and `response`, and its message gives the status and the
+type, when there is one, never the body: read `error.response.body.to_s`.
+`fill`, and a `verify_with` method that reads `data`, raise it as well. If a
+server sends JSON with the wrong `Content-Type`, set
+`mime_type: application/json` on the endpoint or on the API.
+
+`data` raises the same error when the body is no longer there, because it was
+read with `readpartial` or because reading it failed: then `body.to_s` raises
+`HTTP::StateError` too.
+
+`response.parse` reads the body as `data` does: `nil` for an empty body, the
+same error for one it cannot read. It takes a type, a String or a Symbol, for
+one response that is to be read with another one, and it reads the body again
+at every call:
+
+```ruby
+response.parse                      # as data, read again
+response.parse('application/json')  # whatever the Content-Type and mime_type say
+```
+
+It is not the `parse` of http.rb, whose error quotes the body: that one is
+still `response.original_response.parse`.
 
 `response.success?` tells whether the response passed the rule of the endpoint
 (see the next section). It is the way to check a response when `on_bad_code` is
@@ -1486,6 +1561,8 @@ end
 The method can be private. It is looked up on the caller, so `verify_with` is
 meant for APIs used from a class or an instance. An endpoint that has no
 `verify_with` of its own looks for one up the tree, as for the other options.
+`response.data` is `nil` when the body is empty: a rule that reads a key from
+it checks that first, where an answer without a body is possible.
 
 ## Handling errors
 
@@ -1512,6 +1589,7 @@ body, a credential or a query string: the body is on `error.response`.
 | Error | Raised when |
 | --- | --- |
 | `ApiRecipes::ResponseCodeNotAsExpected` | the response is not a success; has `response`, `path` and `expected_code` |
+| `ApiRecipes::UnreadableResponse` | `response.data` or `response.parse` cannot read the body; has `response` and `path` |
 | `ApiRecipes::PathParamsMismatch` | an endpoint gets the wrong number of path parameters |
 | `ApiRecipes::InvalidPathParameter` | a path parameter is `nil`, empty, `.` or `..` |
 | `ApiRecipes::NoRouteExists` | `run` is called on an endpoint with `route: no` |
@@ -1642,6 +1720,37 @@ through it raises the same error instead of sending a credential of the levels
 to the old origin: ask `ApiRecipes` (or the class, or the object) for the API
 again. A `configure` that does not move the origin changes nothing for it.
 
+When one credential is meant for several origins, like the nodes of a cluster
+that a variable selects, say so where the application gives the credential,
+with `credential_origins` in `config.values`:
+
+```ruby
+ApiRecipes.configure do |config|
+  config.values = {
+    broker: {
+      basic_auth: { user: 'me', pass: 'secret' },
+      credential_origins: ['https://node2.example.com:15672', 'https://node3.example.com:15672']
+    }
+  }
+end
+```
+
+Each entry is a whole origin, `https://host` or `https://host:port`, and
+nothing else: no path, no user, no variable, no wildcard. An entry can also
+begin with `http://`: the credential then goes there in clear. The origin the
+credential was given for needs no entry. `credential_origins: :any` sends the
+credential wherever the request goes, plain `http` included. Use it only when
+the host, the port and the protocol that reach `with` and the variables never
+come from the data of a request: whoever chooses the destination receives the
+credential.
+
+`credential_origins` is taken only there, next to `authorization` or
+`basic_auth`. `api` in a class, `with`, a recipe and `apis_configs` refuse it,
+and it says nothing of a credential that a class or an object sets for itself.
+A redirect to another origin still drops the credential. An API kept in a
+variable across a `configure` that moves it sends the credential to its old
+origin when that origin is named, or with `:any`.
+
 The readers `authorization` and `basic_auth` return the nearest credential that
 was assigned. They do not apply that check: only a request does.
 
@@ -1706,8 +1815,11 @@ become a method, when the configuration is loaded (see
 
 It also warns, once for each endpoint, when the value of a path parameter
 contains a `/` (it is sent as `%2F`) or looks already percent-encoded (it is
-encoded again). The warning names the endpoint and never the value.
-`config.upgrade_warnings = false` turns these two warnings off.
+encoded again). The warning names the endpoint and never the value. A value
+that your code encoded is given decoded; a value that the API gave already
+encoded, such as an id it returned in that form, is given as it is, and then
+the warning is expected. `config.upgrade_warnings = false` turns these two
+warnings off.
 
 ## Inspecting an API
 
@@ -1943,11 +2055,14 @@ end
 
 What ApiRecipes does:
 
-- **Path parameters** are encoded one by one. A value cannot add a segment, a
-  query string or a fragment. `nil`, an empty value, `.` and `..` are refused.
+- **Path parameters** are encoded one by one. A value cannot add a query
+  string or a fragment, nor a segment unless the placeholder is a `*name`.
+  `nil`, an empty value, `.` and `..` are refused, and so is an empty, `.` or
+  `..` segment of a `*name`.
 - **Variables** are checked for the place where they end up: a host, a path, a
   header or a query parameter. In a path a value is one encoded segment, like a
-  path parameter.
+  path parameter, or, written `{*name}`, several encoded segments, none of them
+  empty, `.` or `..`.
 - **Parameters sent with every request** cannot take the place of the
   credential: with `auth.type: query`, `default_params` that name its parameter
   are refused, and the credential is always the only parameter with its name.
@@ -1959,8 +2074,10 @@ What ApiRecipes does:
   another finds it. A `configure` changes the descriptions and those values in
   one step.
 - **Credentials** are sent only to the origin they were set for, and a request
-  that would send one elsewhere raises. A value with a control character is
-  refused, so a credential cannot add a header.
+  that would send one elsewhere raises. Only the application names other
+  origins for the credential it gives, with `credential_origins` in
+  `config.values`. A value with a control character is refused, so a credential
+  cannot add a header.
 - **Redirects.** With `follow`, a redirect to another origin drops the
   credentials, the `Cookie` header and the credential query parameter. They are
   not sent again if the chain comes back.
@@ -2054,12 +2171,12 @@ Every protection has an example in [`spec/security`](spec/security); its
 | `protocol` | `https` | `http` or `https`; can be a `{variable}` |
 | `host` | `localhost` | host name, which can contain `{variables}` |
 | `port` | port of the protocol | port number; can be a `{variable}` |
-| `base_url` | none | prefix of every path, for example `api/v1`; can contain `{variables}` |
+| `base_url` | none | prefix of every path, for example `api/v1`; can contain `{variables}`, and `{*name}` for a value of several segments |
 | `timeout` | `3` | seconds allowed for the whole request; can be a `{variable}`, as `on_bad_code` and `mime_type` |
 | `default_headers` | none | headers sent with every request; a value can contain `{variables}` |
 | `default_params` | none | query parameters sent with every request; a value is text, a number or a boolean, and can contain `{variables}` |
 | `on_bad_code` | `raise` | `raise` or `ignore` when the response is not a success |
-| `mime_type` | from the response | content type used by `response.data` |
+| `mime_type` | from the response | content type used by `response.data` and `response.parse` |
 | `verify_with` | none | method that decides whether a response is a success |
 | `auth` | none | where the credential goes: `type` (`none`, `bearer`, `basic`, `header`, `query`) and `name` (for `header` and `query`) |
 | `variables` | none | the variables of the API, each with an optional `default` and `description` |
@@ -2069,13 +2186,13 @@ Every protection has an example in [`spec/security`](spec/security); its
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `path` | the endpoint name | segment added to the parent path; `''` adds nothing; can contain `:name` and `*name` placeholders and `{variables}` |
+| `path` | the endpoint name | segment added to the parent path; `''` adds nothing; can contain `:name` and `*name` placeholders, `{variables}` and `{*name}` |
 | `verb` | `get` | HTTP verb; can be a `{variable}`, as `ok_code` (one status), `timeout`, `on_bad_code` and `mime_type` |
 | `route` | `yes` | `no` makes the endpoint a group that cannot be called |
 | `ok_code` | any 2xx | the status, or the list of statuses, accepted as a success |
 | `timeout` | looked for up the tree | seconds allowed for the whole request |
 | `on_bad_code` | looked for up the tree | `raise` or `ignore` |
-| `mime_type` | looked for up the tree | content type used by `response.data` |
+| `mime_type` | looked for up the tree | content type used by `response.data` and `response.parse` |
 | `verify_with` | looked for up the tree | method that decides whether a response is a success |
 | `default_headers` | none | headers of this endpoint; a request finds them here when it looks up the tree, before those of the API |
 | `default_params` | none | query parameters of this endpoint; a request finds them here when it looks up the tree, before those of the API |
@@ -2128,7 +2245,8 @@ operation, as its verb does.
   `ApiNameClashError`, `ConfigurationError`, `CredentialOriginMismatch`,
   `InvalidCredential`, `InvalidPathParameter`, `InvalidUrl`, `InvalidVariable`,
   `MissingVariable`, `NoRouteExists`, `PathParamsMismatch`, `RecipeFileError`,
-  `ResponseCodeNotAsExpected` and `UnknownEndpoint`). If your application has a
+  `ResponseCodeNotAsExpected`, `UnknownEndpoint` and `UnreadableResponse`). If
+  your application has a
   class with one of these names, write it with a leading `::` inside the classes
   that include `ApiRecipes`, for example `::Response`. The internal classes of
   the gem are all under `ApiRecipes::Internals`, so they hide nothing else.
