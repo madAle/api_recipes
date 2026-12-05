@@ -46,6 +46,29 @@ describe 'Values that try to change where a request goes' do
     expect(ApiRecipes.svc.with(variables: { account: 'a/../../x' }).users.url.path).to eq('/v1/a%2F..%2F..%2Fx/users')
   end
 
+  describe 'a {*name} variable' do
+    before do
+      configure_test_apis(svc: { host: 'main.example.test', base_url: 'v1/{*root}', variables: { root: { default: 'a1' } },
+                                 endpoints: { users: nil } })
+    end
+
+    { 'a%2F..%2Fx/y' => '/v1/a%252F..%252Fx/y/users', '?x=1/y' => '/v1/%3Fx%3D1/y/users',
+      '#f/y' => '/v1/%23f/y/users' }.each do |value, path|
+      it "keeps a {*name} variable on its segments: #{value.inspect}" do
+        ApiRecipes.svc.with(variables: { root: value }).users.run
+        expect(requested_hosts).to eq(['main.example.test'])
+        expect(WebMock).to have_requested(:get, "https://main.example.test#{path}")
+      end
+    end
+
+    ['a/../../x', '//evil.test', '../x', 'a/.'].each do |value|
+      it "refuses a {*name} value that names no segment or a dot one: #{value.inspect}" do
+        expect { ApiRecipes.svc.with(variables: { root: value }).users.run }.to raise_error(ApiRecipes::InvalidVariable)
+        expect(WebMock).not_to have_requested(:any, /.*/)
+      end
+    end
+  end
+
   ['h.test/x', 'u@h.test', "h.test\r\nHost: evil.test", 'h.test evil.test'].each do |host|
     it "rejects the host #{host.inspect} in with and in api" do
       expect { ApiRecipes.svc.with(host: host) }.to raise_error(ApiRecipes::ConfigurationError)
