@@ -220,7 +220,8 @@ stay in the path is written `\:`.
 
 A `{name}` in a path is a [variable](#variables): a value given once, to a
 chain, an object, a class or the whole application, where a `:name` is an
-argument of each call.
+argument of each call. A `{*name}` is the variable form of `*name`: its value
+can be several segments.
 
 ### Endpoints that only group others
 
@@ -294,7 +295,8 @@ ApiRecipes.billing.invoices.show(42).url.to_s
 
 `host` is a plain host name: no scheme, port, path or spaces. Use `protocol` and
 `port` for those. A `base_url` cannot contain a `:name` or `*name` placeholder;
-for a value that changes, use a [variable](#variables).
+for a value that changes, use a [variable](#variables), and `{*name}` for a
+value of several segments, such as a prefix.
 
 All options are listed in the [options reference](#options-reference).
 
@@ -523,11 +525,43 @@ an option as it is written. What decides the shape of the tree is read when
 the configuration is loaded and takes no variable: `endpoints`, `resource`,
 `route`, the names, `verify_with` and `auth`.
 
+A variable written with a star, `{*name}`, in a `base_url` or in a `path`
+takes a value of several segments, as a `*name` placeholder does: the value is
+split on `/`, each segment is encoded and the slashes stay. It lets an
+application move an API under a prefix:
+
+```yaml
+rabbitmq:
+  variables:
+    api_path:
+      default: api
+  protocol: http
+  host: localhost
+  port: 15672
+  base_url: '{*api_path}'
+  endpoints:
+    overview:
+```
+
+```ruby
+ApiRecipes.rabbitmq.overview.url.to_s
+# => "http://localhost:15672/api/overview"
+
+ApiRecipes.rabbitmq.with(variables: { api_path: 'rabbitmq/api' }).overview.url.to_s
+# => "http://localhost:15672/rabbitmq/api/overview"
+```
+
+No segment of the value can be empty, `.` or `..`, so the value never climbs
+out of the path: `'a/../b'`, `'/a'` and `'a//b'` raise
+`ApiRecipes::InvalidVariable`. In a header or a parameter `{*name}` is text,
+a `host` refuses it, and `\{*name}` is text in a `path` and in a `base_url`.
+A portable recipe that uses `{*name}` declares `recipe.format: 2`.
+
 The value of a variable is a String, a Symbol or a number, and is kept as
 text. A value is checked for the place where it ends up. In a `host` it can contain
 only letters, digits, dots, hyphens and underscores. In a `base_url` and in a
 `path` it is encoded like a path parameter, and it cannot be empty, `.` or
-`..`. In a header it cannot contain a line break or another control character.
+`..`; in a `{*name}` it is encoded like the value of a `*name` placeholder. In a header it cannot contain a line break or another control character.
 In a parameter it is encoded like every value of a query string. Anything else
 raises `ApiRecipes::InvalidVariable`.
 A word in braces that is not a variable is written `\{word}` in a path and in
@@ -1168,7 +1202,7 @@ ApiRecipes[:github].users.run
 
 ```ruby
 ApiRecipes.apis.inspect
-# => "[:github, :billing, :shopify]"
+# => "[:github, :billing, :shopify, :rabbitmq]"
 ```
 
 ### In your classes
@@ -2128,7 +2162,7 @@ Every protection has an example in [`spec/security`](spec/security); its
 | `protocol` | `https` | `http` or `https`; can be a `{variable}` |
 | `host` | `localhost` | host name, which can contain `{variables}` |
 | `port` | port of the protocol | port number; can be a `{variable}` |
-| `base_url` | none | prefix of every path, for example `api/v1`; can contain `{variables}` |
+| `base_url` | none | prefix of every path, for example `api/v1`; can contain `{variables}`, and `{*name}` for a value of several segments |
 | `timeout` | `3` | seconds allowed for the whole request; can be a `{variable}`, as `on_bad_code` and `mime_type` |
 | `default_headers` | none | headers sent with every request; a value can contain `{variables}` |
 | `default_params` | none | query parameters sent with every request; a value is text, a number or a boolean, and can contain `{variables}` |
@@ -2143,7 +2177,7 @@ Every protection has an example in [`spec/security`](spec/security); its
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `path` | the endpoint name | segment added to the parent path; `''` adds nothing; can contain `:name` and `*name` placeholders and `{variables}` |
+| `path` | the endpoint name | segment added to the parent path; `''` adds nothing; can contain `:name` and `*name` placeholders, `{variables}` and `{*name}` |
 | `verb` | `get` | HTTP verb; can be a `{variable}`, as `ok_code` (one status), `timeout`, `on_bad_code` and `mime_type` |
 | `route` | `yes` | `no` makes the endpoint a group that cannot be called |
 | `ok_code` | any 2xx | the status, or the list of statuses, accepted as a success |
