@@ -45,6 +45,10 @@
   `variables: { api_path: 'rabbitmq/api' }` in `config.values` sends
   `/rabbitmq/api/...`. In a host, a header or a parameter `{*name}` stays
   text, and `\{*name}` is text everywhere.
+- A portable recipe that uses `{*name}` in its `base_url` or in the `path` of
+  an endpoint declares `recipe.format: 2`, so that an older version of the
+  gem refuses it instead of sending `{*name}` as text. Format 1, or none,
+  stays the format of every other recipe.
 
 ## Version 3.0.0.beta5
 

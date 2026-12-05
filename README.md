@@ -958,7 +958,10 @@ The rules, beyond those of every description:
   (`billing.recipe.yml`) are the same: lowercase letters, digits, `-` and `_`.
 - `recipe.name` and `recipe.version` are required. The version is text made of
   digits, letters and dots: write `'1.2'` between quotes. `format` is the
-  version of the format, today 1; `summary` and `homepage` are optional.
+  version of the format: 1, or none, for most recipes; 2 for a recipe that
+  uses a `{*name}` variable in its `base_url` or in the `path` of an endpoint,
+  so that a version of the gem that does not know `{*name}` refuses it.
+  `summary` and `homepage` are optional.
 - `host` is required. A variable can be the whole host, or stand before fixed
   text that starts with a dot: `{account}.billing.example.com` and
   `s3.{region}.example.com` are accepted, `api.example.{tld}` is not.

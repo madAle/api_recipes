@@ -86,7 +86,7 @@ module ApiRecipes
         refuse('already has the key recipe: rename the file to NAME.recipe.yml and check it') if options.key?('recipe')
 
         body = api_options(options)
-        body = { 'recipe' => { 'name' => name, 'version' => @version, 'format' => Internals::Recipe::FORMAT } }.merge(body)
+        body = { 'recipe' => { 'name' => name, 'version' => @version, 'format' => Internals::Recipe::FORMATS.first } }.merge(body)
         # A variable that has no default needs no declaration: the recipe
         # uses it, and that makes it a variable that a value must be given to.
         written = @variables.reject { |_, spec| spec.empty? }

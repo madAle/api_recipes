@@ -10,7 +10,7 @@ module ApiRecipes
     class Recipe
       MAX_BYTES = 1_048_576
       SUFFIX = '.recipe.yml'
-      FORMAT = 1
+      FORMATS = [1, 2].freeze
       NAME = /\A[a-z0-9_][a-z0-9_-]{0,63}\z/
       VERSION = /\A[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*\z/
       MAX_VERSION = 32
@@ -118,7 +118,8 @@ module ApiRecipes
         refuse(refused) if refused
         name, options = one_api(data)
         problems = name_problems(name, file_name) + recipe_problems(name, options['recipe']) +
-                   verify_with_problems(name, options) + host_problems(options['host']) + size_problems(options)
+                   verify_with_problems(name, options) + host_problems(options['host']) + size_problems(options) +
+                   segments_problems(options)
         refuse(problems) unless problems.empty?
 
         @name = name
@@ -241,9 +242,9 @@ module ApiRecipes
         end
         problems << "recipe.name must be '#{name}', the name of the api" unless recipe['name'] == name
         problems.concat(version_problems(recipe['version']))
-        unless recipe['format'].nil? || recipe['format'] == FORMAT
+        unless recipe['format'].nil? || FORMATS.include?(recipe['format'])
           problems << "recipe.format #{PlainYaml.label(recipe['format'])} is not known to this version of api_recipes " \
-                      "(it knows #{FORMAT}): update the gem"
+                      "(it knows #{FORMATS.join(' and ')}): update the gem"
         end
         summary = recipe['summary']
         unless summary.nil? || (summary.is_a?(String) && summary.length <= MAX_TEXT)
@@ -281,6 +282,29 @@ module ApiRecipes
         end
         problems
       end
+
+      # A {*name} spans several segments, and a version of the gem that knows
+      # only format 1 would send it as text: such a recipe declares format 2,
+      # so that an older version refuses it. A \{*name} is text and asks
+      # for nothing.
+      def segments_problems(options)
+        recipe = options['recipe']
+        return [] unless recipe.is_a?(Hash) && [nil, 1].include?(recipe['format'])
+        return [] unless segments_variable?(options['base_url']) || segments_in_paths?(options['endpoints'])
+
+        ['uses {*name} in its base_url or in the path of an endpoint: write recipe.format: 2, ' \
+         'so that an older api_recipes refuses it']
+      end
+
+      def segments_in_paths?(endpoints)
+        return false unless endpoints.is_a?(Hash)
+
+        endpoints.each_value.any? do |options|
+          options.is_a?(Hash) && (segments_variable?(options['path']) || segments_in_paths?(options['endpoints']))
+        end
+      end
+
+      def segments_variable?(value) = value.is_a?(String) && PathTemplate.segments_variable?(value)
 
       # A variable can be the whole host, or stand before fixed text that
       # starts with a dot: its value never decides where the host ends.
