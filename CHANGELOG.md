@@ -1,4 +1,12 @@
-## Unreleased
+## Version 3.0.0.beta6
+
+The sixth pre-release of 3.0 lets a recipe put its API under a prefix that
+the application gives, with a `{*name}` variable of several segments and
+recipe format 2, and `convert` uses it where 2.x put the value of a tag.
+`data` and `parse` give `nil` for an empty body, read a `+json` type as JSON
+and raise `ApiRecipes::UnreadableResponse` for a body they cannot read, and
+`credential_origins` lets the credential of the application go to other
+origins that the application names.
 
 - `response.data` gives `nil` for an empty body, whatever the status and the
   `Content-Type`: a `204 No Content` no longer raises. A body that `data`
