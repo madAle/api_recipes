@@ -1,3 +1,5 @@
+require 'spec_helper'
+
 describe 'Logging' do
   let(:io) { StringIO.new }
   let(:json) { { 'Content-Type' => 'application/json' } }
@@ -56,8 +58,8 @@ describe 'Logging' do
     ApiRecipes.svc.users.show('a%2Fb').url
     expect(io.string).to include("svc.users.show: the value of 'id' contains '/' and is now sent as %2F. " \
                                  'To span several segments use *id in the path.')
-    expect(io.string).to include("svc.users.show: the value of 'id' looks already percent-encoded. " \
-                                 'ApiRecipes now encodes path parameters itself.')
+    expect(io.string).to include("svc.users.show: the value of 'id' looks already percent-encoded, and is encoded again. " \
+                                 'If your code encoded it, give it decoded; if the API gave it in this form, give it as it is.')
   end
 
   it 'does not warn about a splat value that spans segments' do

@@ -95,7 +95,10 @@ configuration in place. Four things are worth knowing:
   `variables: { template: { default: '{id}' } }` with the header value
   `'{template}'`. Braces around anything else, such as a JSON value, are sent
   as they are. In a path, if you meant a value that changes at every call,
-  write a placeholder, `/items/:id`.
+  write a placeholder, `/items/:id`. In the `base_url` and in a `path`, a
+  word in braces with a star, `{*id}`, is a variable too, whose value spans
+  several segments: `api_recipes convert` writes `\{*id}`, whether the file
+  declares `id` or not.
 - A recipe that is missing, not valid YAML, not valid UTF-8 or not a recipe
   raises `ApiRecipes::RecipeFileError`, which names the file. A recipe is
   plain YAML: anchors, aliases, tags and the merge key are refused.
@@ -282,7 +285,8 @@ ApiRecipes.github.users.show('a/b').url.to_s
 
 - **Values you encoded yourself.** Remove the encoding (`ERB::Util.url_encode`,
   `CGI.escape`): `%2F` would be sent as `%252F`. The gem logs a warning, once for
-  each endpoint, when a value looks already encoded.
+  each endpoint, when a value looks already encoded. A value that the API gave
+  already encoded, such as an id it returned in that form, is given as it is.
 - **A `/` in a value** that was used to cover several segments is now `%2F`. Write
   the placeholder with a `*` instead: each segment is encoded and the slashes stay.
   The gem logs a warning, once for each endpoint, when a value contains a `/`.

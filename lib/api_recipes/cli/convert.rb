@@ -86,7 +86,7 @@ module ApiRecipes
         refuse('already has the key recipe: rename the file to NAME.recipe.yml and check it') if options.key?('recipe')
 
         body = api_options(options)
-        body = { 'recipe' => { 'name' => name, 'version' => @version, 'format' => Internals::Recipe::FORMAT } }.merge(body)
+        body = { 'recipe' => { 'name' => name, 'version' => @version, 'format' => Internals::Recipe::FORMATS.first } }.merge(body)
         # A variable that has no default needs no declaration: the recipe
         # uses it, and that makes it a variable that a value must be given to.
         written = @variables.reject { |_, spec| spec.empty? }
@@ -351,12 +351,16 @@ module ApiRecipes
       # A word in braces that the file does not declare as a variable: 2.x
       # sent it as text, and 3.0 would read it as a variable. In a path and
       # in the base_url a backslash before the brace already keeps it text;
-      # a header and a parameter have no such escape.
-      TEXT_IN_BRACES = /(?<!\\)\{([A-Za-z_]\w*)\}/
+      # a header and a parameter have no such escape. With a star, {*word},
+      # it was text in every version before, declared or not: in a path and
+      # in the base_url 3.0 reads it as a variable of several segments.
+      TEXT_IN_BRACES = /(?<!\\)\{(\*?)([A-Za-z_]\w*)\}/
 
       def text_in_braces?(value, escaped: true)
-        pattern = escaped ? TEXT_IN_BRACES : Internals::Template::VARIABLE
-        value.is_a?(String) && value.scan(pattern).flatten.any? { |name| @origins[name] != :declared }
+        return false unless value.is_a?(String)
+        return value.scan(Internals::Template::VARIABLE).flatten.any? { |name| @origins[name] != :declared } unless escaped
+
+        value.scan(TEXT_IN_BRACES).any? { |star, name| !star.empty? || @origins[name] != :declared }
       end
 
       # In a path and in the base_url a brace is kept as text with a backslash.
@@ -364,11 +368,12 @@ module ApiRecipes
         return value unless text_in_braces?(value)
 
         value.gsub(TEXT_IN_BRACES) do
-          name = Regexp.last_match(1)
-          next Regexp.last_match(0) if @origins[name] == :declared
+          star, name = Regexp.last_match.captures
+          next Regexp.last_match(0) if star.empty? && @origins[name] == :declared
 
-          @changes << "#{shown(where)}: {#{shown(name)}} was text in 2.x and would be a variable: it is written \\{#{shown(name)}}"
-          "\\{#{name}}"
+          word = "{#{star}#{shown(name)}}"
+          @changes << "#{shown(where)}: #{word} was text in 2.x and would be a variable: it is written \\#{word}"
+          "\\{#{star}#{name}}"
         end
       end
 

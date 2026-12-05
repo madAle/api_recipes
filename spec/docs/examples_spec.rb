@@ -24,13 +24,13 @@ require 'yaml'
 # each document is pinned: change PAIRS when you add or remove one on purpose.
 #
 # The APIs are configured with the ```yaml blocks of the same document whose
-# first key is github, billing or shopify: for each name, the last block that
+# first key is github, billing, shopify or rabbitmq: for each name, the last block that
 # comes before the ruby block wins. Every request is answered by WebMock with a
 # 200 and the JSON body in RESPONSE_BODY.
 module DocExamples
   DOCUMENTS = %w[README.md UPGRADING.md].freeze
-  API_NAMES = %w[github billing shopify].freeze
-  PAIRS = { 'README.md' => 34, 'UPGRADING.md' => 6 }.freeze
+  API_NAMES = %w[github billing shopify rabbitmq].freeze
+  PAIRS = { 'README.md' => 36, 'UPGRADING.md' => 6 }.freeze
   RESPONSE_BODY = { login: 'octocat', name: 'The Octocat', id: 583_231 }.to_json.freeze
   PAIR = /\A\s*# => (".*")\s*\z/
 

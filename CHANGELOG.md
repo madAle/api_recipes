@@ -36,6 +36,26 @@
   origin it was given for. Nothing else takes it: not `api` in a class, not
   `with`, not a recipe. The message of `ApiRecipes::CredentialOriginMismatch`
   names it when the credential is the one of the application.
+- A `{*name}` variable spans several segments of a path, in a `base_url` and
+  in the `path` of an endpoint: its value is split on `/`, each segment is
+  encoded and the slashes stay. A segment that is empty, `.` or `..` raises
+  `ApiRecipes::InvalidVariable`, so the value never climbs or leaves the
+  path. A recipe can then let the application move its API under a prefix:
+  with `base_url: '{*api_path}'` and the default `api`,
+  `variables: { api_path: 'rabbitmq/api' }` in `config.values` sends
+  `/rabbitmq/api/...`. In a header or a parameter `{*name}` stays text, a
+  host refuses it, and `\{*name}` is text in a path and in a `base_url`.
+- A portable recipe that uses `{*name}` in its `base_url` or in the `path` of
+  an endpoint declares `recipe.format: 2`, so that an older version of the
+  gem refuses it instead of sending `{*name}` as text. Format 1, or none,
+  stays the format of every other recipe.
+- `api_recipes convert` writes `\{*word}` for a `{*word}` of a 2.x description
+  in the `base_url` or in the `path` of an endpoint, whether the file
+  declares `word` or not, and reports it: 2.x sent it as text. In a header
+  or a parameter it stays as it is.
+- The warning about a path parameter that looks already percent-encoded says
+  that it is encoded again, and what to do: give decoded a value that your
+  code encoded, and as it is a value that the API gave in this form.
 
 ## Version 3.0.0.beta5
 

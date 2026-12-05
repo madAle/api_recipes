@@ -320,6 +320,34 @@ describe 'api_recipes convert' do
       end
     end
 
+    it 'writes \{*word} for text in braces with a star in a path and in the base_url' do
+      stub_request(:any, /billing\.example\.test/).to_return(status: 200, body: '{}')
+      write('billing.yml', <<~YAML)
+        billing:
+          host: billing.example.test
+          base_url: v1/{*x}
+          variables:
+            x: { default: d1 }
+          default_headers:
+            X-Star: '{*x}'
+          endpoints:
+            files:
+              path: /files/{*name}
+      YAML
+      code, out, = run('convert', 'billing.yml')
+      expect(code).to eq(0)
+      expect(recipe['base_url']).to eq('v1/\\{*x}')
+      expect(recipe['endpoints']['files']['path']).to eq('/files/\\{*name}')
+      expect(recipe['default_headers']).to eq('X-Star' => '{*x}')
+      expect(recipe['recipe']['format']).to eq(1)
+      expect(out).to include('base_url: {*x} was text in 2.x and would be a variable: it is written \\{*x}',
+                             'endpoints.files.path: {*name} was text in 2.x and would be a variable: it is written \\{*name}')
+      configure_recipes(File.join(@dir, 'billing.recipe.yml'))
+      ApiRecipes.billing.files.run
+      expect(WebMock).to have_requested(:get, 'https://billing.example.test/v1/%7B*x%7D/files/%7B*name%7D')
+        .with(headers: { 'X-Star' => '{*x}' })
+    end
+
     it 'is a variable when the file declares it' do
       write('billing.yml', braces.sub("  host: billing.example.test\n", "  host: billing.example.test\n  variables:\n    draft: { default: d1 }\n"))
       run('convert', 'billing.yml')
