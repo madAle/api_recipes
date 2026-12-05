@@ -41,6 +41,15 @@ describe 'A variable whose value spans several segments, {*name}' do
       .to raise_error(ApiRecipes::InvalidVariable, /api_path/)
   end
 
+  it 'says that a value starts, ends or has two slashes in a row when it does' do
+    ['/rabbitmq/api', 'rabbitmq/api/', 'rabbitmq//api'].each do |value|
+      expect { ApiRecipes.svc.with(variables: { api_path: value }).overview.url }
+        .to raise_error(ApiRecipes::InvalidVariable,
+                        "invalid value for variable 'api_path' of api 'svc': must be one or more segments, " \
+                        'none of them empty, "." or "..": no slash at the start or at the end, and no two in a row')
+    end
+  end
+
   it 'takes a Symbol and a number' do
     expect(path_of(ApiRecipes.svc.with(variables: { api_path: :api }).overview)).to eq('/api/overview')
     expect(path_of(ApiRecipes.svc.with(variables: { api_path: 2 }).overview)).to eq('/2/overview')

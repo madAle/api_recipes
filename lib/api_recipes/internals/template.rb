@@ -15,7 +15,8 @@ module ApiRecipes
       HOST_VALUE = /\A[A-Za-z0-9._-]+\z/
       CONTROL = /[\x00-\x1F\x7F]/
       POSITIONS = %i[host base_url header param].freeze
-      SEGMENTS_RULE = 'must be one or more segments, none of them empty, "." or ".."'
+      SEGMENTS_RULE = 'must be one or more segments, none of them empty, "." or "..": ' \
+                      'no slash at the start or at the end, and no two in a row'
 
       # value as one segment of a path: what base_url and the path of an
       # endpoint do with the value of a variable.
